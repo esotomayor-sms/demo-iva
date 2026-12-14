@@ -1,7 +1,7 @@
 # Requirements Document
 
 > **Feature**: `FEAT-001` — Cálculo de IVA  
-> **Versión**: `1.0.0`  
+> **Versión**: `1.1.0`
 > **Talla**: `XS` (1 SP)  
 > **Estado Gate 1 (Analyze Requirements)**: `PENDIENTE`
 
@@ -18,29 +18,36 @@ El Sistema de cálculo de IVA permite a un Visitante obtener el IVA y el Total d
 
 - **Sistema de cálculo de IVA**: la aplicación pública que expone la Página de cálculo y la API de cálculo.
 - **Visitante**: persona anónima que usa el Sistema de cálculo de IVA.
-- **Página de cálculo**: recurso público `GET /`, servido por el Sistema de cálculo de IVA, con controles para introducir un Neto, seleccionar una Tasa y consultar el cálculo.
-- **API de cálculo**: recurso público `POST /api/calculos-iva`; no admite parámetros de query.
-- **Solicitud válida**: solicitud a la API de cálculo cuyo cuerpo no supera 1 KiB, usa el media type `application/json` y contiene un objeto JSON con los miembros `neto` y `tasa`, cada uno exactamente una vez y sin miembros adicionales. El valor de `neto` es un string ASCII que coincide por completo con `(?:0|[1-9][0-9]{0,6})(?:\.[0-9]{1,2})?`, representa un Decimal mayor que cero y menor o igual que `1000000.00`. El valor de `tasa` es exactamente uno de los strings `21`, `10.5` o `27`.
-- **Solicitud inválida**: una solicitud dirigida a la API de cálculo que no es una Solicitud válida, incluidos un cuerpo ausente, demasiado grande, que no es un objeto JSON, JSON malformado, un miembro faltante, adicional o repetido, tipo no string, caracteres fuera de ASCII, espacios, un formato decimal no canónico, un valor fuera de rango, una Tasa no permitida, un media type distinto de `application/json`, un encabezado `Content-Type` repetido, o cualquier parámetro de query, vacío o repetido.
-- **Neto**: el Decimal de `neto`, expresado con dos decimales en una respuesta correcta.
+- **Página de cálculo**: recurso público de ruta exacta `GET /`, servido por el Sistema de cálculo de IVA, con un campo de Neto, un selector de Tasa y un control de consulta.
+- **API de cálculo**: recurso público de ruta exacta `POST /api/calculos-iva`; no admite parámetros de query.
+- **Ruta exacta**: un path que coincide byte a byte con `/` o `/api/calculos-iva`, sin barra final adicional, cambios de mayúsculas ni barras duplicadas. La query no forma parte del path.
+- **Solicitud de cálculo válida**: una solicitud `POST` a la API de cálculo cuyo cuerpo tiene como máximo 1024 bytes, usa exactamente un encabezado `Content-Type` con el valor `application/json`, no contiene query y contiene un objeto JSON con los miembros `neto` y `tasa`, cada uno exactamente una vez y sin miembros adicionales. El valor de `neto` es un string ASCII que coincide por completo con `(?:0|[1-9][0-9]{0,6})(?:\.[0-9]{1,2})?`, representa un Decimal mayor que cero y menor o igual que `1000000.00`. El valor de `tasa` es exactamente uno de los strings `21`, `10.5` o `27`. Los espacios JSON entre tokens están permitidos; los espacios dentro de los valores de `neto` o `tasa` vuelven inválida la solicitud. La expresión regular es la definición completa del formato de `neto`: se aceptan cero, uno o dos decimales y no se normaliza el valor antes de validarlo.
+- **Solicitud de cálculo inválida**: una solicitud `POST` dirigida a la API de cálculo, de tamaño no superior a 1024 bytes, que no es una Solicitud de cálculo válida, incluidos un cuerpo ausente, que no es un objeto JSON, JSON malformado, un miembro faltante, adicional o repetido, tipo no string, caracteres fuera de ASCII, espacios dentro de valores, un formato que no coincide por completo con la expresión regular, un valor fuera de rango, una Tasa no permitida, un media type ausente o distinto de `application/json`, un encabezado `Content-Type` repetido, o cualquier parámetro de query, vacío o repetido.
+- **Neto**: el Decimal de `neto`, expresado en la respuesta correcta con dos decimales.
 - **Tasa**: la alícuota de IVA seleccionada, expresada en porcentaje y limitada a `21`, `10.5` o `27`.
 - **IVA**: `Neto × Tasa / 100`, redondeado a dos decimales con la regla mitad hacia arriba.
 - **Total**: `Neto + IVA`, expresado con dos decimales.
-- **Resultado de cálculo**: objeto JSON con los strings `neto`, `tasa`, `iva` y `total`; `neto`, `iva` y `total` se expresan siempre con dos decimales y `tasa` conserva una de las tres representaciones permitidas.
-- **Problema sanitizado**: respuesta RFC 7807 con `type`, `title`, `status`, `code` y `correlation_id`, sin copiar valores recibidos, nombres de miembros recibidos, encabezados recibidos ni detalles internos. El Sistema genera un `correlation_id` opaco nuevo para cada respuesta y lo devuelve también en `X-Correlation-ID`; ignora cualquier `X-Correlation-ID` entrante.
-- **Precedencia de la API de cálculo**: para `POST /api/calculos-iva`, el límite de 1 KiB se evalúa antes del análisis y la validación de la Solicitud válida; una superación devuelve `413` con un Problema sanitizado. Tras ese límite, toda Solicitud inválida devuelve `422` con un Problema sanitizado. Las rutas inexistentes devuelven `404` y los métodos no permitidos en una ruta existente devuelven `405`, ambos con un Problema sanitizado y sin requerir autenticación.
+- **Resultado de cálculo**: objeto JSON con exactamente los strings `neto`, `tasa`, `iva` y `total`. `neto`, `iva` y `total` coinciden por completo con `(?:0|[1-9][0-9]*)\.[0-9]{2}`; `tasa` conserva una de las tres representaciones permitidas.
+- **Problema sanitizado**: objeto JSON con exactamente los miembros `type`, `title`, `status`, `code` y `correlation_id`, entregado con `Content-Type: application/problem+json`. El conjunto de valores constantes es: `413`/`REQUEST_BODY_TOO_LARGE`/`https://demo-iva/errors/request-body-too-large`/`Request body too large`; `422`/`INVALID_CALCULATION_REQUEST`/`https://demo-iva/errors/invalid-calculation-request`/`Invalid calculation request`; `404`/`ROUTE_NOT_FOUND`/`https://demo-iva/errors/route-not-found`/`Route not found`; `405`/`METHOD_NOT_ALLOWED`/`https://demo-iva/errors/method-not-allowed`/`Method not allowed`; y `500`/`INTERNAL_SERVER_ERROR`/`https://demo-iva/errors/internal-server-error`/`Internal server error`. No incluye `detail`, `instance` ni ningún dato de la solicitud, incluidos path, método, query, encabezados, cuerpo, valores, nombres de miembros o detalles internos.
+- **Identificador de correlación**: UUID opaco nuevo generado por el Sistema de cálculo de IVA para cada respuesta. Todas las respuestas incluyen el identificador en `X-Correlation-ID`; los Problemas sanitizados lo incluyen además en `correlation_id`. El Sistema ignora cualquier `X-Correlation-ID` entrante.
+- **Precedencia de solicitud**: para toda solicitud, el Sistema de cálculo de IVA evalúa primero si el cuerpo supera 1024 bytes y devuelve `413` con un Problema sanitizado. Si el cuerpo no supera el límite, evalúa la Ruta exacta y el método antes de evaluar la Solicitud de cálculo válida. Una ruta inexistente devuelve `404`; un método no permitido sobre una Ruta exacta devuelve `405`; solo `POST /api/calculos-iva` llega a la validación de Solicitud de cálculo válida o inválida.
+- **CORS desactivado**: el Sistema de cálculo de IVA no emite encabezados `Access-Control-Allow-Origin`, `Access-Control-Allow-Methods`, `Access-Control-Allow-Headers` ni `Access-Control-Allow-Credentials`; `OPTIONS` se trata como método no permitido en las Rutas exactas.
 
 ## Requirements
 
 ### Requirement 1: Cálculo de IVA por API
 
-**User Story:** Como Visitante, quiero solicitar por API el IVA y el Total de un Neto con una Tasa permitida, para usar el resultado exacto al centavo en otra interfaz.
+**User Story:** Como Visitante, quiero solicitar por API el IVA y el Total de un Neto con una Tasa permitida, para usar el resultado exacto al centavo en otra interfaz del mismo origen.
 
 #### Acceptance Criteria
 
-- **`REQ-01.1`**: THE Sistema de cálculo de IVA SHALL producir cada Resultado de cálculo según las definiciones de Neto, Tasa, IVA y Total. (1. Criterio de aceptación.)
-- **`REQ-01.2`**: WHEN la API de cálculo recibe una Solicitud válida, THE Sistema de cálculo de IVA SHALL responder `200` con el Resultado de cálculo. (2. Criterio de aceptación.)
-- **`REQ-01.3`**: IF la API de cálculo recibe una Solicitud inválida, THEN THE Sistema de cálculo de IVA SHALL responder conforme a la Precedencia de la API de cálculo con un Problema sanitizado. (3. Criterio de aceptación.)
+- **`REQ-01.1`**: THE Sistema de cálculo de IVA SHALL calcular el IVA de cada Solicitud de cálculo válida como Neto por Tasa dividido por 100, redondeado a dos decimales con mitad hacia arriba. (1. Criterio de aceptación.)
+- **`REQ-01.2`**: THE Sistema de cálculo de IVA SHALL calcular el Total de cada Solicitud de cálculo válida como la suma exacta de Neto e IVA. (2. Criterio de aceptación.)
+- **`REQ-01.3`**: WHEN la API de cálculo recibe una Solicitud de cálculo válida, THE Sistema de cálculo de IVA SHALL responder `200` con un Resultado de cálculo. (3. Criterio de aceptación.)
+- **`REQ-01.4`**: IF cualquier solicitud dirigida al Sistema de cálculo de IVA tiene un cuerpo de más de 1024 bytes, THEN THE Sistema de cálculo de IVA SHALL responder `413` con el Problema sanitizado `REQUEST_BODY_TOO_LARGE` antes de evaluar Ruta exacta, método o contenido. (4. Criterio de aceptación.)
+- **`REQ-01.5`**: IF `POST /api/calculos-iva` recibe una Solicitud de cálculo inválida, THEN THE Sistema de cálculo de IVA SHALL responder `422` con el Problema sanitizado `INVALID_CALCULATION_REQUEST`. (5. Criterio de aceptación.)
+- **`REQ-01.6`**: IF una solicitud cuyo cuerpo no supera 1024 bytes usa un método distinto del permitido sobre una Ruta exacta, THEN THE Sistema de cálculo de IVA SHALL responder `405` con el Problema sanitizado `METHOD_NOT_ALLOWED`. (6. Criterio de aceptación.)
+- **`REQ-01.7`**: WHERE una solicitud contiene un encabezado `Origin`, THE Sistema de cálculo de IVA SHALL responder sin encabezados CORS y tratar `OPTIONS` según `REQ-01.6`. (7. Criterio de aceptación.)
 
 ### Requirement 2: Página pública de cálculo
 
@@ -48,49 +55,57 @@ El Sistema de cálculo de IVA permite a un Visitante obtener el IVA y el Total d
 
 #### Acceptance Criteria
 
-- **`REQ-02.1`**: WHEN un Visitante solicita `GET /`, THE Sistema de cálculo de IVA SHALL responder `200` con la Página de cálculo. (1. Criterio de aceptación.)
-- **`REQ-02.2`**: WHEN un Visitante solicita un cálculo válido mediante la Página de cálculo, THE Sistema de cálculo de IVA SHALL mostrar el IVA y el Total del Resultado de cálculo mediante `textContent`. (2. Criterio de aceptación.)
+- **`REQ-02.1`**: WHEN `GET /` recibe un cuerpo de como máximo 1024 bytes, THE Sistema de cálculo de IVA SHALL responder `200` con la Página de cálculo y `Content-Type: text/html; charset=utf-8`. (1. Criterio de aceptación.)
+- **`REQ-02.2`**: WHEN un Visitante solicita un cálculo desde la Página de cálculo con un valor de Neto que coincide con la expresión regular de Solicitud de cálculo válida y una Tasa del selector, THE Sistema de cálculo de IVA SHALL enviar a la API de cálculo los textos de Neto y Tasa sin normalizarlos y mostrar el IVA y el Total del Resultado de cálculo mediante `textContent`. (2. Criterio de aceptación.)
+
+### Requirement 3: Rutas y errores públicos
+
+**User Story:** Como Visitante, quiero recibir respuestas públicas predecibles ante rutas o errores inválidos, para que la interfaz no exponga datos de solicitud ni detalles internos.
+
+#### Acceptance Criteria
+
+- **`REQ-03.1`**: IF una solicitud cuyo cuerpo no supera 1024 bytes usa un path que no es una Ruta exacta, THEN THE Sistema de cálculo de IVA SHALL responder `404` con el Problema sanitizado `ROUTE_NOT_FOUND`. (1. Criterio de aceptación.)
+- **`REQ-03.2`**: IF ocurre una falla no controlada durante una solicitud cuyo cuerpo no supera 1024 bytes, THEN THE Sistema de cálculo de IVA SHALL responder `500` con el Problema sanitizado `INTERNAL_SERVER_ERROR`. (2. Criterio de aceptación.)
+- **`REQ-03.3`**: THE Sistema de cálculo de IVA SHALL incluir un Identificador de correlación en cada respuesta. (3. Criterio de aceptación.)
 
 ## Checklist Transversal Resuelto
 
 | Pregunta | Cierre |
 | --- | --- |
-| ¿Cómo se miden textos, blancos y recortes? | **Definición:** `neto` y `tasa` son strings ASCII exactos de la Solicitud válida. No se recortan; cualquier blanco, Unicode o carácter de ancho cero los vuelve inválidos. |
-| ¿Cuál es la forma canónica de identificadores? | **Exclusión:** la Feature no usa identificadores de recursos. |
+| ¿Cómo se miden textos, blancos y recortes? | **Definición:** `neto` y `tasa` son strings ASCII exactos. No se recortan ni normalizan; un blanco dentro de esos valores los vuelve inválidos. El blanco JSON entre tokens está permitido. |
+| ¿Cuál es la forma canónica de identificadores y rutas? | **Definición:** solo existen las Rutas exactas `/` y `/api/calculos-iva`; cualquier variante del path responde `404` después del límite global de cuerpo. |
 | ¿En qué formato y zona se devuelven instantes? | **Exclusión:** la Feature no usa ni devuelve instantes. |
 | ¿Qué estados existen? | **Exclusión:** el cálculo no persiste estado ni tiene máquina de estados. |
 | ¿Qué rutas son públicas y qué ocurre con Authorization? | **Definición:** `GET /` y `POST /api/calculos-iva` son públicas. La Feature no procesa `Authorization`; su ausencia, otro esquema o repeticiones no alteran las respuestas definidas. |
-| ¿Qué claims, algoritmos y causas de 401 se aceptan? | **Exclusión:** autenticación JWT y respuestas `401` no aplican en esta demo. |
 | ¿Cómo se determina el dueño y la respuesta ante recurso ajeno? | **Exclusión:** no hay recursos persistidos ni propietarios. |
-| ¿Qué precedencia tienen tamaño, ruta, método y validación? | **Definición:** la Precedencia de la API de cálculo define `413` antes de `422`; rutas inexistentes devuelven `404` y métodos no permitidos `405`. No hay autenticación, roles, recursos, estados ni versiones que ordenar. |
-| ¿Las rutas públicas siguen la misma precedencia? | **Definición:** no existe `GET /health`; la Página de cálculo no recibe cuerpo. La API de cálculo usa la Precedencia de la API de cálculo sin autenticar. |
-| ¿Qué tipo, rango, formato y miembros admite cada campo? | **Definición:** la Solicitud válida fija tipo string, rango, formato, alfabeto ASCII, miembros exactos y prohíbe miembros extra. |
+| ¿Qué precedencia tienen tamaño, ruta, método y validación? | **Definición:** `413` por cuerpo de más de 1024 bytes precede a ruta, método y validación en toda solicitud. Después se decide `404`, luego `405`, y solo el `POST` exacto de la API se valida para `422`. |
+| ¿Qué tipo, rango, formato y miembros admite cada campo? | **Definición:** la Solicitud de cálculo válida fija tipos string, rango, formato, alfabeto ASCII, miembros exactos y prohíbe miembros extra y repetidos. |
 | ¿Qué pasa con query desconocida, repetida o vacía? | **Definición:** la API de cálculo no admite query; cualquier query vuelve inválida la solicitud. |
-| ¿Cuál es el límite de cuerpo y cuándo se evalúa? | **Definición:** el límite es 1 KiB y se evalúa antes de analizar el cuerpo. |
-| ¿Hay formato de error único? | **Definición:** los errores de esta Feature usan un Problema sanitizado, incluidos `404`, `405`, `413` y `422`. |
-| ¿Algún error refleja entradas? | **Definición:** ningún Problema sanitizado refleja valores, nombres de miembros, encabezados ni detalles internos recibidos. |
-| ¿Cómo se trata la correlación? | **Definición:** el servidor genera un `correlation_id` nuevo por respuesta, lo devuelve en cuerpo y encabezado, e ignora uno entrante. |
-| ¿Cómo opera idempotencia? | **Exclusión:** la API es una consulta sin efectos ni persistencia; idempotencia no aplica. |
-| ¿Qué garantiza la concurrencia y las transacciones? | **Exclusión:** no hay escrituras, tablas, transacciones ni control de versión. |
-| ¿Qué variables y secretos requiere la Feature? | **Exclusión:** la Feature no incorpora variables de entorno, secretos ni URLs configurables; la configuración de plataforma queda fuera de alcance. |
-| ¿Se exponen `/docs` o `/openapi.json`? | **Exclusión:** la documentación interactiva y OpenAPI están fuera de alcance; esas rutas deben responder `404` con un Problema sanitizado. |
+| ¿Cuál es el límite de cuerpo y cuándo se evalúa? | **Definición:** es 1 KiB y se evalúa antes de ruta, método y contenido en todas las rutas. |
+| ¿Hay formato de error único? | **Definición:** todos los errores `404`, `405`, `413`, `422` y `500` usan el Problema sanitizado con media type, conjunto de miembros y valores constantes definidos. |
+| ¿Algún error refleja entradas? | **Definición:** ningún Problema sanitizado refleja datos de path, método, query, encabezados, cuerpo, valores, nombres de miembros ni detalles internos. |
+| ¿Cómo se trata la correlación? | **Definición:** el servidor genera un UUID opaco nuevo por respuesta; cada respuesta lleva `X-Correlation-ID` y los Problemas sanitizados lo incluyen también en el cuerpo. |
+| ¿Se exponen `/docs` o `/openapi.json`? | **Definición:** son paths inexistentes y responden `404` tras la evaluación del límite global de cuerpo. |
+| ¿Se admite CORS? | **Definición:** no; `OPTIONS` recibe `405` tras el límite global y no se emiten encabezados CORS. |
 | ¿Qué datos se registran en logs? | **Definición:** la Feature no registra cuerpos de solicitud, encabezados, tokens ni datos personales. |
 | ¿Qué revelan los encabezados de respuesta? | **Definición:** la Feature no expone versiones de dependencias ni del servidor en encabezados de respuesta. |
 | ¿Existen listados o paginación? | **Exclusión:** la Feature no expone colecciones ni listados. |
-| ¿Las cláusulas son atómicas? | **Definición:** cada criterio `REQ-01.1` a `REQ-02.2` tiene una condición o alcance y un resultado verificable. |
-| ¿Cada cláusula tiene estrategia de prueba? | **Definición:** `REQ-01.1` y `REQ-01.2` tendrán pruebas unitarias, de propiedad e integración; `REQ-01.3` pruebas de integración de entradas inválidas; `REQ-02.1` prueba de integración; `REQ-02.2` verificación manual en la demo. |
-| ¿Las propiedades usan un oráculo independiente? | **Definición:** la propiedad de cálculo usará un modelo Decimal de referencia independiente de la implementación, con al menos 100 ejemplos. |
+| ¿Cada cláusula tiene estrategia de prueba? | **Definición:** `REQ-01.1` y `REQ-01.2` tendrán pruebas de propiedad; `REQ-01.3` a `REQ-03.3` tendrán pruebas de integración; `REQ-02.2` tendrá además una inspección automatizada del HTML para `textContent`. |
+| ¿Las propiedades usan un oráculo independiente? | **Definición:** las propiedades de cálculo usarán un modelo entero de centavos independiente de la implementación, con los perfiles `ci` de 200 ejemplos y `gate` de 500. |
 | ¿Qué debe ocurrir antes de la firma? | **Definición:** antes de Gate 1 se ejecutará el lint de spec, se registrará el análisis con el hash vigente y se resolverán todos los hallazgos. |
 
 ## Clarifications
 
 | ID | Decisión | Criterio afectado |
 | --- | --- | --- |
-| CLR-01 | La API se fija en `POST /api/calculos-iva` y devuelve strings decimales canónicos para impedir pérdidas por `float`. | REQ-01.1, REQ-01.2 |
-| CLR-02 | La presentación visual de la Página de cálculo se verifica manualmente durante la demo. | REQ-02.2 |
+| CLR-01 | La API se fija en `POST /api/calculos-iva`; `neto` acepta exactamente la expresión regular declarada, incluido cero, uno o dos decimales, y la respuesta devuelve importes con dos decimales. | REQ-01.1, REQ-01.2, REQ-01.3, REQ-01.5 |
+| CLR-02 | La Página de cálculo transmite los textos de controles sin recortes ni conversión de coma decimal; la prueba automatizada inspecciona el uso de `textContent`. | REQ-02.2 |
+| CLR-03 | El límite de 1 KiB precede a cualquier enrutamiento o validación en todas las solicitudes, incluso las dirigidas a rutas inexistentes o con método no permitido. | REQ-01.4, REQ-01.6, REQ-02.1, REQ-03.1 |
+| CLR-04 | CORS está desactivado; la API se consume desde la Página servida por el mismo origen. | REQ-01.7 |
 
 ## Client Approval Checklist
 
-- [ ] `REQ-01.1` a `REQ-01.3` — API y validación aprobadas.
-- [ ] `REQ-02.1` a `REQ-02.2` — Página pública y verificación manual aprobadas.
+- [ ] `REQ-01.1` a `REQ-01.7` — API, precedencia, CORS y validación aprobadas.
+- [ ] `REQ-02.1` a `REQ-02.2` — Página pública y transmisión literal aprobadas.
+- [ ] `REQ-03.1` a `REQ-03.3` — Rutas, errores y correlación aprobados.
 - [ ] Checklist transversal — cierres revisados.

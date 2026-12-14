@@ -2,50 +2,76 @@
 
 ## Overview
 
-Plan TDD para entregar el cálculo público de IVA por API y página web, sin persistencia ni autenticación.
+Plan TDD para entregar el cálculo público de IVA por API y Página de cálculo, sin persistencia, autenticación ni CORS. Cada paso conserva la precedencia global de cuerpo, ruta, método y validación definida en requisitos v1.1.0.
 
-> Las tareas siguen el ciclo TDD: contratos mínimos, pruebas RED, implementación GREEN y validación. Este plan no autoriza la ejecución de tareas.
+> Las tareas siguen RED → GREEN → REFACTOR. Este documento es un plan y no autoriza su ejecución.
 
 ## Tasks
 
-- [ ] 1.1 Crear las estructuras de paquete y los contratos inmutables de dominio y aplicación: `TasaPermitida`, `ResultadoCalculo`, `ResultadoCalculoDTO`, firmas del calculador y del servicio, sin lógica de negocio.  
-  _Requirements: REQ-01.1, REQ-01.2_
-- [ ] 1.2 Añadir los esqueletos de presentación: esquema Pydantic estricto, lector JSON que detecte claves repetidas, middleware de correlación y límite de cuerpo, fábrica de Problema sanitizado y registro de router sin rutas de documentación.  
-  _Requirements: REQ-01.3, REQ-02.1_
+- [ ] 1.1 Crear los contratos inmutables de dominio y aplicación para `TasaPermitida`, `ResultadoCalculo`, `ResultadoCalculoDTO`, el calculador y el servicio, sin lógica de negocio.
+  - Crear la estructura de paquetes de `modules/calculo_iva` y los DTOs tipados sin tablas ni dependencias de infraestructura.
+  - _Requirements: REQ-01.1, REQ-01.2, REQ-01.3_
 
-### Checkpoint 1: Contratos listos para RED
+- [ ] 1.2 Crear los contratos de transporte y composición sin implementar resultados de negocio.
+  - Declarar el esquema estricto, el lector JSON con detección de duplicados, las interfaces de límite global, correlación, Problema sanitizado, router, Página y el proveedor de servicio en `wiring.py`.
+  - _Requirements: REQ-01.4 a REQ-01.7, REQ-02.1, REQ-02.2, REQ-03.1 a REQ-03.3_
 
-- [ ] 2.1 [PBT] Escribir en `tests/properties/test_calculo_iva_pbt.py` la prueba RED de `PROP-01`, con enteros de centavos y las tres tasas, oráculo entero independiente, 200 ejemplos en perfil `ci` y marcadores `req` y `prop`.  
-  _Requirements: REQ-01.1_
-- [ ] 2.2 Escribir pruebas unitarias RED del calculador y servicio para límites, redondeo mitad hacia arriba, total al centavo y serialización de importes con dos decimales.  
-  _Requirements: REQ-01.1, REQ-01.2_
-- [ ] 2.3 Escribir pruebas de integración RED para `POST /api/calculos-iva`, incluido éxito canónico, límite de 1 KiB antes de parsear, cada categoría de entrada inválida, ausencia de reflexión, `404`, `405`, correlación y rutas de documentación desactivadas.  
-  _Requirements: REQ-01.2, REQ-01.3_
-- [ ] 2.4 Escribir la prueba de integración RED de `GET /` para validar respuesta `200`, controles de Neto y Tasa y uso de `textContent` en el JavaScript entregado.  
-  _Requirements: REQ-02.1, REQ-02.2_
+- [ ]* 2.1 Escribir la prueba RED de `PROP-01` en `tests/properties/test_calculo_iva_pbt.py`.
+  - **Property 1: Resultado equivalente al modelo entero de centavos**.
+  - Usar Hypothesis con un oráculo entero independiente, el rango inclusivo completo, ejemplos de límite y familias de empates para las tres tasas.
+  - Marcar con `@pytest.mark.req("FEAT-001:REQ-01.1")`, `@pytest.mark.req("FEAT-001:REQ-01.2")` y `@pytest.mark.prop("FEAT-001:PROP-01")`.
+  - _Requirements: REQ-01.1, REQ-01.2_
 
-### Checkpoint 2: Evidencia RED completa
+- [ ]* 2.2 Escribir pruebas unitarias RED del cálculo y el DTO.
+  - Cubrir los límites, las tres tasas, entradas con cero, uno y dos decimales, redondeos mitad hacia arriba, suma del Total y formato de salida de dos decimales.
+  - _Requirements: REQ-01.1, REQ-01.2, REQ-01.3_
 
-- [ ] 3.1 Implementar el calculador puro con `Decimal`, `ROUND_HALF_UP`, tasas cerradas y formateo canónico hasta que pasen las pruebas unitarias y `PROP-01`, sin modificar los tests.  
-  _Requirements: REQ-01.1_
-- [ ] 3.2 Implementar el servicio, el DTO y el router público para que una Solicitud válida devuelva `200` y el Resultado de cálculo canónico.  
-  _Requirements: REQ-01.2_
-- [ ] 3.3 Implementar validación de transporte, detección de miembros y encabezados repetidos, límite de cuerpo, handlers sanitizados, correlación y las respuestas `404`, `405`, `413`, `422` y `500`.  
-  _Requirements: REQ-01.3_
-- [ ] 3.4 Implementar `GET /` con HTML, CSS y JavaScript propios, sin recursos externos, que invoque la API y asigne IVA y Total mediante `textContent`.  
-  _Requirements: REQ-02.1, REQ-02.2_
+- [ ]* 2.3 Escribir pruebas de integración RED del contrato de API, precedencia y errores.
+  - Cubrir `200`, categorías de `422`, cuerpo de 1025 bytes que gana sobre ruta, método y contenido, rutas no exactas sin redirect, `405` incluido `OPTIONS`, CORS desactivado, Problemas sanitizados, correlación y `500` forzado.
+  - Usar marcadores de solicitud para demostrar ausencia de reflexión en cuerpo y encabezados de los errores.
+  - _Requirements: REQ-01.3 a REQ-01.7, REQ-03.1 a REQ-03.3_
 
-### Checkpoint 3: Implementación GREEN integrada
+- [ ]* 2.4 Escribir pruebas de integración RED de la Página de cálculo.
+  - Comprobar `200`, `Content-Type: text/html; charset=utf-8`, controles requeridos, tres tasas, ausencia de recursos externos, transmisión literal sin normalización y asignación con `textContent`.
+  - _Requirements: REQ-02.1, REQ-02.2_
 
-- [ ] 4.1 Ejecutar el lint, comprobación de tipos, tests unitarios, integración y PBT con los perfiles `ci` y `gate`; corregir código de producción ante cualquier fallo sin debilitar pruebas.  
-  _Requirements: REQ-01.1, REQ-01.2, REQ-01.3, REQ-02.1_
-- [ ] 4.2 Verificar manualmente en un navegador la Página de cálculo para las tres tasas y registrar el resultado de la demo.  
-  _Requirements: REQ-02.2_
+- [ ] 3. Checkpoint - Ensure all tests pass, ask the user if questions arise.
+  - Confirmar que los contratos y la evidencia RED fallan solo por comportamiento aún no implementado.
+
+- [ ] 4.1 Implementar el calculador puro y el DTO canónico hasta satisfacer la evidencia de dominio.
+  - Usar `Decimal` y `ROUND_HALF_UP`; calcular el Total como Neto más IVA; formatear valores a dos decimales y preservar la representación de Tasa.
+  - Corregir solo producción si `PROP-01` encuentra un contraejemplo y fijarlo como `@example`.
+  - _Requirements: REQ-01.1, REQ-01.2, REQ-01.3_
+
+- [ ] 4.2 Implementar el esquema, el parser y el router de cálculo válido e inválido.
+  - Aceptar exclusivamente el contrato de Solicitud de cálculo válida, incluidos cero, uno o dos decimales según la regex; permitir blanco JSON entre tokens y no normalizar valores.
+  - Traducir cualquier Solicitud de cálculo inválida a `422 INVALID_CALCULATION_REQUEST`.
+  - _Requirements: REQ-01.3, REQ-01.5_
+
+- [ ] 4.3 Implementar límite global, correlación, Problemas sanitizados y clasificación previa de ruta y método.
+  - Aplicar `413` antes de ruta, método y parser en todas las solicitudes; eliminar redirects de barra; producir `404`, `405`, `500` y encabezados de correlación conforme al contrato cerrado; eliminar encabezados CORS y de versión.
+  - _Requirements: REQ-01.4, REQ-01.6, REQ-01.7, REQ-03.1, REQ-03.2, REQ-03.3_
+
+- [ ] 4.4 Implementar la Página de cálculo autónoma.
+  - Servir HTML UTF-8 sin recursos externos, enviar los textos de los controles sin recortes ni conversión y escribir IVA y Total con `textContent`.
+  - _Requirements: REQ-02.1, REQ-02.2_
+
+- [ ] 5.1 Integrar la fábrica de aplicación y el wiring de la Feature.
+  - Registrar los componentes en el orden de precedencia requerido, desactivar documentación interactiva y OpenAPI, y conectar el router con el servicio mediante `wiring.py`.
+  - _Requirements: REQ-01.3 a REQ-01.7, REQ-02.1, REQ-03.1 a REQ-03.3_
+
+- [ ] 6. Checkpoint - Ensure all tests pass, ask the user if questions arise.
+  - Confirmar que la implementación GREEN satisface la evidencia RED sin debilitar aserciones ni modificar el contrato.
+
+- [ ]* 7.1 Ejecutar y mantener la evidencia automatizada de la Feature.
+  - Ejecutar ruff, mypy, pruebas unitarias, integración y PBT con perfiles `ci` y `gate`; corregir solo código de producción ante fallos.
+  - _Requirements: REQ-01.1 a REQ-01.7, REQ-02.1, REQ-02.2, REQ-03.1 a REQ-03.3_
 
 ## Notes
 
-- No se ejecutará ninguna tarea hasta que una instrucción posterior lo autorice expresamente.
-- La evidencia de `REQ-02.2` es una comprobación manual en la demo; el resto de los requisitos tiene evidencia automatizada según el diseño.
+- Las tareas marcadas con `*` son evidencia de pruebas opcional en la interfaz de tareas; deben conservarse para mantener la trazabilidad TDD de la Feature.
+- No hay tareas manuales de navegador: la Página se verifica con pruebas automatizadas de su HTML y JavaScript entregado.
+- Cada test debe incluir los marcadores `req` y, para `PROP-01`, el marcador `prop` definidos por el proyecto.
 
 ## Task Dependency Graph
 
@@ -54,10 +80,11 @@ Plan TDD para entregar el cálculo público de IVA por API y página web, sin pe
   "waves": [
     { "id": 0, "tasks": ["1.1", "1.2"] },
     { "id": 1, "tasks": ["2.1", "2.2", "2.3", "2.4"] },
-    { "id": 2, "tasks": ["3.1", "3.2", "3.3", "3.4"] },
-    { "id": 3, "tasks": ["4.1", "4.2"] }
+    { "id": 2, "tasks": ["3"] },
+    { "id": 3, "tasks": ["4.1", "4.2", "4.3", "4.4"] },
+    { "id": 4, "tasks": ["5.1"] },
+    { "id": 5, "tasks": ["6"] },
+    { "id": 6, "tasks": ["7.1"] }
   ]
 }
 ```
-
-Dependencies flow from each wave to the next: contracts precede RED tests; RED tests precede their matching production implementation; all GREEN tasks precede automated validation and the manual browser check.

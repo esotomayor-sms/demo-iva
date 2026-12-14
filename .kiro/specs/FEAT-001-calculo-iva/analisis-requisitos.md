@@ -1,9 +1,9 @@
 # Análisis de requisitos — FEAT-001
-- **Versión analizada**: `1.0.0`
-- **requirements_sha256**: `f7ad8c5c2f4ed8d5db70839f3dba5c60f1f634ddf032f392cf84326305364552`
+- **Versión analizada**: `1.1.0`
+- **requirements_sha256**: `99d13086a7f07d1e57709a34607492ac9547a2141bad7190019a0c5cd7b3d364`
 - **Fuente**: Analyze Requirements
 - **Hallazgos abiertos**: 0
-- **Registrado**: 2026-12-14T08:05:59Z por esotomayor-sms
+- **Registrado**: 2026-12-14T08:39:35Z por esotomayor-sms
 
 ## Resumen
-Sin hallazgos abiertos; las tasas no permitidas se rechazan como solicitudes inválidas.
+Sin hallazgos abiertos en la versión 1.1.0; se resolvieron precedencia, validación, errores y contrato de página.
