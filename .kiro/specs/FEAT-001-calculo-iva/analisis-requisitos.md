@@ -1,9 +1,9 @@
 # Análisis de requisitos — FEAT-001
-- **Versión analizada**: `1.2.0`
-- **requirements_sha256**: `a2ada24b82357bfb17eab5aeb9e88498143c8bbda59281f0cd42a9600a808eae`
+- **Versión analizada**: `1.3.0`
+- **requirements_sha256**: `887dbd7b4ac66b543724e795dd5a6b34b45ef946e6dacb9093dbfac1425f52c6`
 - **Fuente**: Analyze Requirements
 - **Hallazgos abiertos**: 0
-- **Registrado**: 2026-12-14T08:53:54Z por esotomayor-sms
+- **Registrado**: 2026-12-14T09:14:44Z por esotomayor-sms
 
 ## Resumen
-Sin hallazgos abiertos en la versión 1.2.0; las respuestas de error se aplican a toda ruta y una tasa no permitida se rechaza sin resultado de cálculo.
+Sin hallazgos abiertos en la versión 1.3.0; IVA y Total conservan sus fórmulas exactas y los Problemas sanitizados no exponen datos de solicitud.

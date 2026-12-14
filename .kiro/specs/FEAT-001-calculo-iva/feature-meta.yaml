@@ -8,12 +8,12 @@ sizing:
   t_shirt: XS
   spec_points: 1
   workflow_variant: requirements-first
-  ears_clauses_count: 15
+  ears_clauses_count: 21
   pbt_properties_count: 1
   waves_count: 7
 lifecycle:
   status: SPECIFYING
-  spec_version: 1.2.0
+  spec_version: 1.3.0
   ears_analysis_clean: false
   requirements_sha256: ''
   gate_1_spec_signoff:
