@@ -1,184 +1,221 @@
-# Informe de auditoría de especificación — `FEAT-001` Cálculo de IVA
+# Informe de auditoría de especificación — `FEAT-001` (Cálculo de IVA)
 
-- **Alcance**: `requirements.md` (v1.0.0, Gate 1 `PENDIENTE`), `design.md`, `checklist-transversal.md` y `.kiro/steering/*.md`.
-- **Criterio**: `product.md` §6 prevalece sobre `security-policies.md`, `tech.md` y `structure.md`. Lo que esa sección excluye (JWT, roles, BOLA, idempotencia, base de datos, límites de tasa) no se reporta como defecto.
-- **Recorrido**: glosario → `REQ-01.1` … `REQ-02.2` → checklist resuelto y clarificaciones → `PROP-01` → preguntas transversales.
+- **Alcance**: `requirements.md` v1.1.0, `design.md` y `.kiro/steering/` (`product.md`, `security-policies.md`, `tech.md`, `structure.md`, `testing-tdd.md`, `progress-protocol.md`). Se usó `checklist-transversal.md` como referencia.
+- **Criterio**: las exclusiones de `product.md` §6 («Decisiones de la demo») prevalecen sobre el resto de las políticas. Lo que excluyen no se reporta como defecto.
+- **Recorrido**: glosario → `REQ-01.1` … `REQ-03.3` → preguntas transversales → `PROP-01`.
 
 ## Tabla de precedencia reconstruida
 
-| Operación | Regla | Código | Orden según requisitos | Orden según diseño |
-| --- | --- | :---: | --- | --- |
-| `POST /api/calculos-iva` | Autenticación / autorización | — | Excluidas | Excluidas |
-| `POST /api/calculos-iva` | Cuerpo > 1 KiB | 413 | 1.º (solo para esta ruta) | 1.º (middleware global) |
-| `POST /api/calculos-iva` | Query, `Content-Type`, JSON, miembros, tipos, formato, rango | 422 | 2.º («toda Solicitud inválida») | 3.º |
-| `POST /api/calculos-iva` | Existencia, estado, conflicto, versión | — | No aplican (sin recursos) | No aplican |
-| `GET/PUT/… /api/calculos-iva` | Método no permitido | 405 | **Sin orden frente a 422 ni frente a 413** | 2.º (después de 413) |
-| Ruta inexistente (`/docs`, `/openapi.json`, `/health`, …) | Ruta no encontrada | 404 | **Sin orden frente a 413** | 2.º (después de 413) |
-| `GET /` | Página | 200 | Sin reglas de rechazo | 413 si el cuerpo supera 1 KiB (middleware global) |
-| Cualquiera | Falla no controlada | 500 | **Sin cláusula** | Problema sanitizado |
+| Operación | Regla | Código | Orden |
+| --- | --- | :---: | :---: |
+| Toda solicitud | Cuerpo de más de 1024 bytes (`REQ-01.4`) | 413 | 1 |
+| Toda solicitud | Path que no es Ruta exacta (`REQ-03.1`) | 404 | 2 |
+| `/` y `/api/calculos-iva` | Método no permitido, incluido `OPTIONS` (`REQ-01.6`) | 405 | 3 |
+| `POST /api/calculos-iva` | Solicitud de cálculo inválida (`REQ-01.5`) | 422 | 4 |
+| `POST /api/calculos-iva` | Solicitud de cálculo válida (`REQ-01.3`) | 200 | 5 |
+| `GET /` | Página (`REQ-02.1`) | 200 | 5 |
+| Toda solicitud ≤ 1024 bytes | Falla no controlada (`REQ-03.2`) | 500 | **sin definir** |
+| — | Autenticación, autorización, existencia de recurso, estado, conflicto o versión | — | Excluidos en «Fuera de alcance» y en `product.md` §6 |
 
-Cierres transversales que sí están bien resueltos: acceso por objeto (no hay recursos ni propietarios), idempotencia (consulta sin efectos, excluida), concurrencia y fallas de persistencia (no hay escrituras), instantes y «ahora» (no se usan), secretos de la Feature (ninguno) y tratamiento de `Authorization`.
+Revisé estos puntos y no encontré hallazgos: acceso por objeto (no hay recursos ni propietarios; está excluido), idempotencia (la única operación `POST` no cambia estado y la idempotencia está excluida), concurrencia y fallas de persistencia (no hay persistencia), instantes y «ahora» (excluidos) y reflejo de entradas en los Problemas (cubierto por la definición de Problema sanitizado y por los tests con marcadores del diseño).
 
 ## Hallazgos
 
 1. **severidad**: `CRITICAL`
-   - **cláusula o propiedad afectada**: Glosario «Solicitud válida» frente a «Solicitud inválida» (y por lo tanto `REQ-01.2` frente a `REQ-01.3`).
-   - **qué dice el texto**: la Solicitud válida acepta todo `neto` que coincida con `(?:0|[1-9][0-9]{0,6})(?:\.[0-9]{1,2})?`, lo que incluye `"100"`, `"100.0"`, `"100.5"` y `"0.10"`. La Solicitud inválida incluye «un formato decimal no canónico», un término que no se define. `"100.0"` no es canónico bajo ninguna lectura natural (ni forma mínima `"100"`, ni dos decimales fijos `"100.00"` como en la salida y en CLR-01). Para esa entrada, `REQ-01.2` exige `200` y `REQ-01.3` exige `422`.
-   - **cómo corregirlo**: eliminar «formato decimal no canónico» de la Solicitud inválida y dejar la regex como única definición del formato aceptado. Si se quiere restringir la entrada, definir «canónico» con una regex exacta (por ejemplo, exactamente dos decimales) y alinear la regex de la Solicitud válida con ella. Agregar casos de prueba de frontera (`"100"`, `"100.0"`, `"100.00"`, `"0.10"`).
+   **cláusula o propiedad afectada**: `REQ-02.2` frente a `REQ-01.5`
+   **qué dice el texto**: `REQ-02.2` se dispara con «un valor de Neto que coincide con la expresión regular de Solicitud de cálculo válida y una Tasa del selector» y exige «mostrar el IVA y el Total del Resultado de cálculo». La expresión regular admite `0`, `0.0`, `0.00` y valores entre `1000000.01` y `9999999.99`, que el rango de la Solicitud de cálculo válida excluye. Para esos valores, `REQ-01.5` obliga a la API a responder `422`, así que no existe un Resultado que mostrar. Las dos cláusulas se solapan y piden resultados observables incompatibles, y `REQ-02.2` no se puede cumplir.
+   **cómo corregirlo**: condicionar `REQ-02.2` a «un Neto que forma una Solicitud de cálculo válida» (formato **y** rango) en lugar de «coincide con la expresión regular», y cubrir el resto de los casos con la cláusula del hallazgo 2.
 
-2. **severidad**: `CRITICAL`
-   - **cláusula o propiedad afectada**: `REQ-01.3` y glosario «Precedencia de la API de cálculo».
-   - **qué dice el texto**: «Solicitud inválida» es cualquier «solicitud dirigida a la API de cálculo que no es una Solicitud válida», sin restringir el método. La Precedencia dice que «toda Solicitud inválida devuelve `422`» y que «los métodos no permitidos en una ruta existente devuelven `405`», sin orden entre ambas reglas. `GET /api/calculos-iva` cumple las dos condiciones y recibe respuestas distintas. El diseño (paso 3 antes del paso 4) elige `405`, pero el requisito no.
-   - **cómo corregirlo**: restringir la Solicitud inválida a `POST /api/calculos-iva` y agregar una cláusula de orden explícita, por ejemplo: «IF la solicitud usa un método distinto de `POST` sobre `/api/calculos-iva`, THEN THE Sistema SHALL responder `405` … antes de evaluar la Solicitud válida». Agregar un test de integración `GET` con query y cuerpo inválido que espere `405`.
+2. **severidad**: `HIGH`
+   **cláusula o propiedad afectada**: `REQ-02.2` (comportamiento de la Página ante errores)
+   **qué dice el texto**: solo define el camino feliz. Ninguna cláusula dice qué muestra la Página cuando la API responde `422`, `413` o `500`, cuando falla la red, ni qué hace con un Neto que no coincide con la expresión regular (por ejemplo, con coma o espacios, que la Página transmite sin normalizar). Tampoco dice si se borra un resultado anterior. La User Story 3 promete «respuestas públicas predecibles», pero la interfaz queda sin definir.
+   **cómo corregirlo**: agregar cláusulas `IF` atómicas, por ejemplo: «IF la API de cálculo responde un estado distinto de `200`, THEN la Página de cálculo SHALL mostrar el texto constante `<mensaje>` en `<elemento>` mediante `textContent` y SHALL vaciar IVA y Total». Fijar el texto exacto y decidir si hay validación previa en el cliente o si siempre se envía.
 
 3. **severidad**: `HIGH`
-   - **cláusula o propiedad afectada**: Glosario «Precedencia de la API de cálculo», `REQ-02.1` y diseño «Request lifecycle and precedence», paso 2.
-   - **qué dice el texto**: el requisito limita el control de 1 KiB a `POST /api/calculos-iva`. No dice qué gana si un cuerpo de más de 1 KiB llega a una ruta inexistente (`404`), a un método no permitido (`405`) o a `GET /` (para el cual `REQ-02.1` exige `200`). El diseño pone un middleware global antes del router, que respondería `413` en los tres casos. Así contradice `REQ-02.1` para `GET /` con cuerpo grande y decide sin requisito los casos `404` y `405`.
-   - **cómo corregirlo**: declarar en requisitos el alcance del límite. Una opción es «todas las rutas, antes de ruta y método», con `413` ganando sobre `404`, `405`, `422` y `200`. La otra es «solo `POST /api/calculos-iva`», moviendo el middleware detrás del router en el diseño. Cubrir con tests las combinaciones 413+404, 413+405 y `GET /` con cuerpo grande.
+   **cláusula o propiedad afectada**: «Precedencia de solicitud» y `REQ-03.2` frente a `REQ-01.3`, `REQ-01.5`, `REQ-01.6`, `REQ-02.1` y `REQ-03.1`
+   **qué dice el texto**: la precedencia ordena `413 → 404 → 405 → 422` pero no ubica el `500`. `REQ-03.2` se aplica a «una solicitud cuyo cuerpo no supera 1024 bytes», que es la misma condición de las demás cláusulas. Ejemplo: una Solicitud de cálculo válida con una falla no controlada cumple a la vez `REQ-01.3` (`200`) y `REQ-03.2` (`500`). Lo mismo pasa con una falla dentro del parser de una solicitud inválida (`422` o `500`) o dentro del clasificador de rutas (`404` o `500`).
+   **cómo corregirlo**: agregar a «Precedencia de solicitud» que una falla no controlada produce `500` y prevalece sobre cualquier resultado que todavía no se haya enviado, y que nunca reemplaza un `413` ya decidido. Reescribir `REQ-01.3`, `REQ-01.5` y `REQ-02.1` con «y no ocurre una falla no controlada», o declarar que `REQ-03.2` prevalece sobre ellas.
 
-4. **severidad**: `HIGH`
-   - **cláusula o propiedad afectada**: `REQ-01.3`.
-   - **qué dice el texto**: una sola cláusula cubre más de veinte condiciones de rechazo (cuerpo ausente o grande, JSON malformado, no objeto, miembros faltantes, extra o repetidos, tipos, ASCII, espacios, formato, rango, tasa, media type, `Content-Type` repetido, query) y dos resultados (`413` y `422`). Además, el resultado se da por referencia («conforme a la Precedencia») en lugar de ser observable. Ningún test aislado la satisface y queda `PARTIAL` mientras falte una sola categoría. El checklist afirma que «cada criterio … tiene una condición … y un resultado verificable», y para esta cláusula no es cierto.
-   - **cómo corregirlo**: partirla en cláusulas atómicas con estado y `code` explícitos. Por ejemplo, `REQ-01.3` «IF el cuerpo supera 1024 bytes THEN `413` `REQUEST_BODY_TOO_LARGE`», `REQ-01.4` «IF la solicitud trae query THEN `422` `INVALID_CALCULATION_REQUEST`», `REQ-01.5` media type, `REQ-01.6` JSON no objeto o malformado, `REQ-01.7` miembros, `REQ-01.8` formato y rango de `neto`, `REQ-01.9` tasa no permitida. Sacar la Precedencia del glosario y expresarla como cláusulas EARS.
+4. **severidad**: `MEDIUM`
+   **cláusula o propiedad afectada**: `REQ-01.1`
+   **qué dice el texto**: «THE Sistema … SHALL calcular el IVA de cada Solicitud de cálculo válida…». Usa el patrón ubicuo con una condición escondida («de cada Solicitud válida») y un resultado interno («calcular») que no se observa. El valor solo es observable en el miembro `iva` de la respuesta, y ninguna cláusula une ese miembro con la fórmula.
+   **cómo corregirlo**: «WHEN la API de cálculo recibe una Solicitud de cálculo válida, THE Sistema … SHALL responder `iva` igual a Neto × Tasa / 100 redondeado a dos decimales con `ROUND_HALF_UP`, en el formato del Resultado de cálculo».
 
-5. **severidad**: `HIGH`
-   - **cláusula o propiedad afectada**: `REQ-02.2`.
-   - **qué dice el texto**: «WHEN un Visitante solicita un cálculo válido mediante la Página de cálculo». «Cálculo válido» no está definido: puede ser el texto que escribe el Visitante o la Solicitud válida que arma el script. Tampoco se dice qué hace la página con entradas habituales en el locale del producto (coma decimal `"100,50"`, separador de miles, espacios al inicio o al final). Según la lectura, esas entradas se normalizan, se envían tal cual y reciben `422`, o se bloquean en el navegador.
-   - **cómo corregirlo**: definir el disparador como «WHEN el Visitante envía desde la Página de cálculo un Neto cuyo texto cumple la regex de la Solicitud válida y una Tasa del selector». Declarar explícitamente si la página transforma la entrada (y cómo) o la envía sin cambios.
+5. **severidad**: `MEDIUM`
+   **cláusula o propiedad afectada**: `REQ-01.2`
+   **qué dice el texto**: tiene el mismo defecto de patrón que `REQ-01.1`: «THE Sistema SHALL calcular el Total de cada Solicitud…». La condición está escondida, el resultado es interno y no hay un miembro de respuesta asociado.
+   **cómo corregirlo**: «WHEN la API de cálculo recibe una Solicitud de cálculo válida, THE Sistema … SHALL responder `total` igual a la suma exacta de Neto e IVA, con dos decimales».
 
-6. **severidad**: `HIGH`
-   - **cláusula o propiedad afectada**: Errores `500` (sin cláusula); checklist «¿Hay formato de error único?».
-   - **qué dice el texto**: ninguna cláusula define la respuesta ante una falla no controlada. La fila del checklist enumera «`404`, `405`, `413` y `422`» y omite el `500`. `security-policies.md` §2.6 exige que el `500` lleve `correlation_id` en el encabezado y en el cuerpo. El diseño lo incluye en la tabla de errores (`INTERNAL_SERVER_ERROR`), pero la estrategia de pruebas de integración no lo prueba.
-   - **cómo corregirlo**: agregar «IF ocurre una falla no controlada, THEN THE Sistema SHALL responder `500` con un Problema sanitizado de `code` `INTERNAL_SERVER_ERROR`, sin detalle interno y con `X-Correlation-ID`». Incluir `500` en la fila del checklist y un test de integración que fuerce una excepción en el servicio.
+6. **severidad**: `MEDIUM`
+   **cláusula o propiedad afectada**: `REQ-01.3` y la definición de «Resultado de cálculo»
+   **qué dice el texto**: «`tasa` conserva una de las tres representaciones permitidas». El texto no obliga a que `tasa` sea la recibida, así que devolver `"21"` ante una solicitud con `"27"` cumple la letra de la cláusula.
+   **cómo corregirlo**: «`tasa` es exactamente el string `tasa` recibido en la solicitud» y «`neto` es el Neto recibido expresado con dos decimales».
 
-7. **severidad**: `HIGH`
-   - **cláusula o propiedad afectada**: Glosario «Solicitud inválida» («espacios») frente a «Solicitud válida».
-   - **qué dice el texto**: la Solicitud inválida incluye «espacios» sin decir dónde. La Solicitud válida no prohíbe blancos entre tokens JSON. `{"neto": "100.00", "tasa": "21"}`, que es lo que produce `json.dumps` de Python por defecto, es válida según una definición e inválida según la otra si «espacios» se aplica al cuerpo. El checklist habla de blancos solo dentro de los valores.
-   - **cómo corregirlo**: escribir «espacios dentro de los valores de `neto` o `tasa`» y declarar que el blanco JSON insignificante entre tokens (RFC 8259) está permitido. Si no se permite, declararlo y agregar un test con un cuerpo con blancos entre tokens.
+7. **severidad**: `LOW`
+   **cláusula o propiedad afectada**: `REQ-01.3`
+   **qué dice el texto**: exige «`200` con un Resultado de cálculo» pero no fija el media type. `Content-Type: application/json` solo aparece en `design.md`.
+   **cómo corregirlo**: agregar a la cláusula «con `Content-Type: application/json`», al igual que `REQ-02.1` fija `text/html; charset=utf-8`.
 
 8. **severidad**: `MEDIUM`
-   - **cláusula o propiedad afectada**: `REQ-01.1`.
-   - **qué dice el texto**: «SHALL producir cada Resultado de cálculo según las definiciones de Neto, Tasa, IVA y Total». La cláusula agrupa cuatro resultados distintos (redondeo mitad hacia arriba del IVA, Total como suma, formato de dos decimales de `neto`, `iva` y `total`, y conservación de la representación de `tasa`). «Producir» no tiene una interfaz observable.
-   - **cómo corregirlo**: dividirla en cláusulas atómicas observables sobre la respuesta `200`, por ejemplo: «… `iva` SHALL ser `Neto × Tasa / 100` redondeado a 2 decimales con ROUND_HALF_UP»; «… `total` SHALL ser `neto + iva`»; «… `neto`, `iva` y `total` SHALL tener exactamente dos decimales»; «… `tasa` SHALL ser idéntico al string recibido».
+   **cláusula o propiedad afectada**: `REQ-01.4` (definición de «cuerpo»)
+   **qué dice el texto**: «tiene un cuerpo de más de 1024 bytes». No define si se mide el `Content-Length` declarado o los bytes recibidos, ni cómo se tratan `Transfer-Encoding: chunked`, un `Content-Length` inválido o repetido, o un `Content-Encoding` comprimido (tamaño comprimido o descomprimido). El diseño rechaza por el `Content-Length` declarado «sin leer el cuerpo», lo que puede dar un resultado distinto del que pide la cláusula, que habla de bytes del cuerpo.
+   **cómo corregirlo**: definir «tamaño del cuerpo» como el mayor entre el `Content-Length` declarado y los bytes efectivamente recibidos, antes de cualquier decodificación. Declarar que `Content-Encoding` no se decodifica (o que se rechaza con `422`) y qué ocurre con un `Content-Length` inválido.
 
 9. **severidad**: `MEDIUM`
-   - **cláusula o propiedad afectada**: Respuestas `404` y `405`; checklist «¿Se exponen `/docs` o `/openapi.json`?».
-   - **qué dice el texto**: `404` para rutas inexistentes, `405` para métodos no permitidos y «esas rutas deben responder `404`» para `/docs` y `/openapi.json` solo aparecen en el glosario y en una celda del checklist. El disparador de `REQ-01.3` («la API de cálculo recibe una Solicitud inválida») no cubre una ruta inexistente. Los tests de `404`, `405` y documentación desactivada no tienen una cláusula a la cual trazarse.
-   - **cómo corregirlo**: agregar cláusulas EARS propias: «IF la ruta no existe (incluidas `/docs`, `/redoc`, `/openapi.json` y `/health`), THEN … `404` `ROUTE_NOT_FOUND`» e «IF el método no está permitido en una ruta existente, THEN … `405` `METHOD_NOT_ALLOWED`».
+   **cláusula o propiedad afectada**: `REQ-01.5`
+   **qué dice el texto**: una sola cláusula cubre, a través de la definición «Solicitud de cálculo inválida», unas 17 condiciones distintas (cuerpo ausente, no objeto, JSON malformado, faltante, adicional, repetido, tipo, no ASCII, espacios, formato, rango, Tasa, media type ausente o distinto, `Content-Type` repetido, query). No es atómica: un solo test no la verifica, y la trazabilidad no puede marcarla como cumplida o parcial.
+   **cómo corregirlo**: partirla en cláusulas `IF` atómicas (`REQ-01.5a` … `REQ-01.5n`) con el mismo resultado `422 INVALID_CALCULATION_REQUEST`, una por categoría, cada una con su test trazado.
 
 10. **severidad**: `MEDIUM`
-    - **cláusula o propiedad afectada**: Glosario «Problema sanitizado».
-    - **qué dice el texto**: la definición pide `type`, `title`, `status`, `code` y `correlation_id`, pero no fija el media type (`application/problem+json` según RFC 7807), ni los valores de `type` y `title`, ni los de `code` (solo el diseño los define). Tampoco dice si el conjunto de miembros es cerrado, así que `detail` o `instance` podrían aparecer.
-    - **cómo corregirlo**: definir el `Content-Type` `application/problem+json`, el conjunto exacto de miembros (sin `detail` ni `instance`) y una tabla en requisitos `status → code → type → title` con textos constantes.
+    **cláusula o propiedad afectada**: «Solicitud de cálculo válida» y «Solicitud de cálculo inválida» (`Content-Type`)
+    **qué dice el texto**: la definición de válida exige «el valor `application/json`». La de inválida habla de «un media type … distinto de `application/json`». `application/json; charset=utf-8` tiene el media type correcto pero otro valor. `APPLICATION/JSON` también es ambiguo, porque los media types no distinguen mayúsculas (RFC 9110). Según qué definición se lea, el resultado es `200` o `422`.
+    **cómo corregirlo**: decidir y escribir uno de dos criterios: comparación exacta byte a byte del valor completo, o media type sin distinguir mayúsculas con una lista cerrada de parámetros admitidos (por ejemplo, solo `charset=utf-8`). Agregar los ejemplos frontera a la definición.
 
 11. **severidad**: `MEDIUM`
-    - **cláusula o propiedad afectada**: Glosario «Problema sanitizado» (regla de no reflexión).
-    - **qué dice el texto**: prohíbe copiar «valores recibidos, nombres de miembros recibidos, encabezados recibidos ni detalles internos». No menciona el path, los nombres y valores de los parámetros de query ni el método. Un `404` con `instance: "/docs<script>"` o un `422` que nombre el parámetro de query recibido cumpliría el texto literal. La prueba del diseño pone el marcador solo en los campos del cuerpo.
-    - **cómo corregirlo**: ampliar la regla a «ningún dato de la solicitud (path, query, método, encabezados, cuerpo)». Agregar tests con un marcador en el path de un `404`, en el nombre y en el valor de un parámetro de query, y en un encabezado.
+    **cláusula o propiedad afectada**: «Solicitud de cálculo válida» (codificación del cuerpo)
+    **qué dice el texto**: no fija la codificación del cuerpo. `json.loads` sobre `bytes` acepta UTF-16, UTF-32 y UTF-8 con BOM. «Caracteres fuera de ASCII» se refiere a los valores, no a los bytes del cuerpo, así que un cuerpo UTF-16 o con BOM puede producir `200` o `422` según la implementación.
+    **cómo corregirlo**: «el cuerpo es UTF-8 sin BOM (RFC 8259 §8.1); cualquier otra codificación o un BOM vuelve inválida la solicitud».
 
 12. **severidad**: `MEDIUM`
-    - **cláusula o propiedad afectada**: Correlación en respuestas no error (glosario «Problema sanitizado», checklist «¿Cómo se trata la correlación?», diseño «Successful response»).
-    - **qué dice el texto**: el checklist dice que el servidor genera un `correlation_id` «por respuesta» y «lo devuelve en cuerpo y encabezado». El Resultado de cálculo solo tiene cuatro miembros, y la Página de cálculo es HTML. El requisito solo define la correlación para el Problema sanitizado. El diseño agrega `X-Correlation-ID` al `200` sin una cláusula que lo respalde, y `GET /` queda sin definir.
-    - **cómo corregirlo**: aclarar en requisitos qué respuestas llevan `X-Correlation-ID` (todas, o solo los errores) y corregir el checklist: en un `200` el valor va solo en el encabezado. Agregar la cláusula correspondiente y su test.
+    **cláusula o propiedad afectada**: «Solicitud de cálculo válida» (secuencias de escape JSON)
+    **qué dice el texto**: exige que el valor de `neto` sea «un string ASCII que coincide por completo» con la expresión regular, pero no dice si eso vale antes o después de decodificar los escapes JSON. `"neto": "\u0031\u0030\u0030"` decodifica a `"100"`: es válido después de decodificar y dudoso antes.
+    **cómo corregirlo**: declarar que la validación se aplica al valor decodificado (y que los escapes se aceptan) o que cualquier `\` dentro de `neto` o `tasa` vuelve inválida la solicitud.
 
 13. **severidad**: `MEDIUM`
-    - **cláusula o propiedad afectada**: Glosario «Solicitud válida» (media type).
-    - **qué dice el texto**: «usa el media type `application/json`». No dice si se aceptan parámetros (`application/json; charset=utf-8`) ni variaciones de mayúsculas (`Application/JSON`), que son equivalentes según RFC 9110. Muchos clientes envían el parámetro `charset`.
-    - **cómo corregirlo**: definir la comparación: tipo y subtipo sin distinguir mayúsculas, y una lista cerrada de parámetros admitidos (por ejemplo, solo `charset=utf-8`), o «exactamente el valor `application/json` sin parámetros». Agregar tests para cada variante.
+    **cláusula o propiedad afectada**: «API de cálculo» y «Solicitud de cálculo inválida» (query vacía)
+    **qué dice el texto**: «cualquier parámetro de query, vacío o repetido» vuelve inválida la solicitud. No define si `POST /api/calculos-iva?` (un `?` sin nada después) «contiene query». En ASGI, `query_string` vale `b""` con o sin el `?`, así que la aplicación no puede distinguir ese caso y la cláusula no se puede verificar.
+    **cómo corregirlo**: definir «contiene query» como «`query_string` no vacío» y declarar que un `?` final sin contenido equivale a no tener query.
 
-14. **severidad**: `MEDIUM`
-    - **cláusula o propiedad afectada**: Forma canónica de las rutas (checklist «¿Cuál es la forma canónica de identificadores?»).
-    - **qué dice el texto**: la exclusión dice que «la Feature no usa identificadores de recursos», pero no define la forma canónica de las rutas propias. `/api/calculos-iva/` (barra final), `/API/calculos-iva` o `//api/calculos-iva` no tienen respuesta definida. FastAPI y Starlette usan `redirect_slashes=True` por defecto y responderían `307`, que no es ninguno de los códigos admitidos.
-    - **cómo corregirlo**: declarar que solo `/` y `/api/calculos-iva` exactos existen y que cualquier variante (barra final, mayúsculas, barras dobles) responde `404` `ROUTE_NOT_FOUND`. Desactivar `redirect_slashes` en el diseño y agregar tests.
+14. **severidad**: `LOW`
+    **cláusula o propiedad afectada**: «Solicitud de cálculo válida» (definición de blanco)
+    **qué dice el texto**: «Los espacios JSON entre tokens están permitidos». «Espacios» no deja claro si incluye tabulador, LF y CR (el blanco JSON de RFC 8259) o solo U+0020. El diseño habla de «blanco insignificante de JSON», que es más amplio.
+    **cómo corregirlo**: «se admite entre tokens exactamente el blanco de RFC 8259: U+0020, U+0009, U+000A y U+000D; cualquier otro carácter, incluidos los espacios Unicode, vuelve inválida la solicitud».
 
-15. **severidad**: `MEDIUM`
-    - **cláusula o propiedad afectada**: Glosario «Resultado de cálculo», «Neto» y «Total».
-    - **qué dice el texto**: «expresados siempre con dos decimales». No se fija el formato exacto (separador `.`, sin separador de miles, sin notación exponencial, sin signo ni ceros a la izquierda) ni si el objeto tiene exactamente esos cuatro miembros.
-    - **cómo corregirlo**: definir que `neto`, `iva` y `total` cumplen `(?:0|[1-9][0-9]*)\.[0-9]{2}` completa y que el objeto tiene exactamente los miembros `neto`, `tasa`, `iva` y `total`.
+15. **severidad**: `LOW`
+    **cláusula o propiedad afectada**: `REQ-01.6` (métodos permitidos)
+    **qué dice el texto**: «un método distinto del permitido sobre una Ruta exacta». La cláusula no nombra qué método se permite en cada ruta; hay que deducirlo del glosario. No menciona `HEAD`, que FastAPI/Starlette agregan solos para las rutas `GET`.
+    **cómo corregirlo**: «el único método permitido en `/` es `GET` y en `/api/calculos-iva` es `POST`; cualquier otro, incluidos `HEAD` y `OPTIONS`, responde `405`».
 
-16. **severidad**: `MEDIUM`
-    - **cláusula o propiedad afectada**: `REQ-02.2` (camino de error de la Página de cálculo).
-    - **qué dice el texto**: solo se define el caso feliz. No hay cláusula para un Neto inválido en la página, para una respuesta `413` o `422` de la API, ni para una falla de red o un `500`. El diseño menciona «mensajes de error genéricos» sin requisito ni verificación.
-    - **cómo corregirlo**: agregar «IF la API de cálculo responde un error o no responde, THEN THE Página de cálculo SHALL mostrar el mensaje genérico `<texto fijo>` mediante `textContent` y no mostrar IVA ni Total». Incluirlo en la verificación manual o en un test.
+16. **severidad**: `LOW`
+    **cláusula o propiedad afectada**: `REQ-01.6` (encabezado `Allow`)
+    **qué dice el texto**: no dice si el `405` incluye el encabezado `Allow`, que RFC 9110 §15.5.6 exige y que Starlette emite por defecto.
+    **cómo corregirlo**: declarar si el `405` incluye `Allow: GET` o `Allow: POST` según la ruta, o excluirlo de forma explícita.
 
 17. **severidad**: `MEDIUM`
-    - **cláusula o propiedad afectada**: `REQ-02.2` y su estrategia de verificación (checklist, CLR-02 y diseño «Manual demo»).
-    - **qué dice el texto**: el resultado exige mostrar los valores «mediante `textContent`», un control contra XSS, pero la única verificación declarada es una demo manual en el navegador. Visualmente, `innerHTML` y `textContent` se ven igual, así que la demo no observa la parte distintiva de la cláusula.
-    - **cómo corregirlo**: separar en dos cláusulas: «mostrar IVA y Total» (verificación manual) y «el script de la página no usa `innerHTML`, `outerHTML`, `insertAdjacentHTML` ni `document.write`» (verificable con un test que inspeccione el HTML servido por `GET /`).
+    **cláusula o propiedad afectada**: `REQ-01.7` (atomicidad)
+    **qué dice el texto**: «SHALL responder sin encabezados CORS **y** tratar `OPTIONS` según `REQ-01.6`». Son dos resultados en una sola cláusula, y el segundo repite `REQ-01.6`.
+    **cómo corregirlo**: dejar `REQ-01.7` solo con la ausencia de encabezados CORS. El tratamiento de `OPTIONS` ya queda cubierto si `REQ-01.6` lo nombra (ver hallazgo 15).
 
 18. **severidad**: `MEDIUM`
-    - **cláusula o propiedad afectada**: Checklist «¿Qué datos se registran en logs?» y diseño «Error Handling».
-    - **qué dice el texto**: la definición excluye cuerpos, encabezados, tokens y datos personales. No menciona paths ni query strings, que el log de acceso de uvicorn y la telemetría nativa registran por defecto (`security-policies.md` §3.4). Como cualquier query recibe `422`, el valor recibido quedaría en los logs. No hay test declarado.
-    - **cómo corregirlo**: agregar que no se registran query strings ni paths recibidos, que el log de acceso nativo se desactiva o se redacta, y una prueba con `caplog` que envíe un marcador en la query y verifique que no aparece.
+    **cláusula o propiedad afectada**: `REQ-01.7` (patrón EARS)
+    **qué dice el texto**: usa `WHERE`, que en EARS es para funcionalidades opcionales, sobre una condición de la solicitud («contiene un encabezado `Origin`»). Además limita la ausencia de CORS a las solicitudes con `Origin`, mientras que el glosario («CORS desactivado») la exige siempre.
+    **cómo corregirlo**: usar el patrón ubicuo: «THE Sistema … SHALL omitir los encabezados `Access-Control-*` en toda respuesta, con o sin `Origin`».
 
 19. **severidad**: `MEDIUM`
-    - **cláusula o propiedad afectada**: User Story del Requirement 1 («para usar el resultado … en otra interfaz»); CORS y `OPTIONS`.
-    - **qué dice el texto**: la historia de usuario anticipa el consumo desde otra interfaz, pero ni requisitos ni diseño dicen si la API acepta solicitudes de otro origen (CORS) ni qué responde un preflight `OPTIONS /api/calculos-iva`. Según la Precedencia sería `405`, lo que impide el uso desde otro sitio web.
-    - **cómo corregirlo**: declarar en «fuera de alcance» que no se admite CORS y que `OPTIONS` responde `405`, o definir los orígenes, métodos y encabezados permitidos con su cláusula y su test.
+    **cláusula o propiedad afectada**: `REQ-01.7`, la fila «¿Se admite CORS?» del checklist y `REQ-03.1`
+    **qué dice el texto**: el checklist dice «`OPTIONS` recibe `405` tras el límite global» sin restringirlo a las Rutas exactas, y `REQ-01.7` remite a `REQ-01.6` para «una solicitud» con `Origin` sobre cualquier path. Para `OPTIONS /otra` con `Origin`, `REQ-03.1` pide `404`, mientras que el checklist sugiere `405`.
+    **cómo corregirlo**: reescribir la fila del checklist como «`OPTIONS` sobre una Ruta exacta recibe `405`; sobre otro path, `404`».
 
-20. **severidad**: `MEDIUM`
-    - **cláusula o propiedad afectada**: Checklist «¿Cada cláusula tiene estrategia de prueba?» frente a `design.md` «Correctness Properties»; `REQ-01.2` y `REQ-01.3`.
-    - **qué dice el texto**: requisitos promete «pruebas … de propiedad» para `REQ-01.2`. El diseño dice «No se define propiedad para REQ-01.2 … REQ-01.3: … categorías finitas de rechazo». La partición válida/inválida de `neto` es un lenguaje regular sobre un espacio infinito de strings, y solo se verifica con ejemplos. `testing-tdd.md` §2 pide generadores del espacio válido **e inválido**.
-    - **cómo corregirlo**: agregar `PROP-02`: «para todo string `s` (alfabeto completo, incluido Unicode), la API responde `200` si y solo si `s` cumple la regex completa y `0 < s ≤ 1000000.00`; en otro caso responde `422` y la respuesta no contiene `s`». Usar `st.from_regex(..., fullmatch=True)` combinado con `st.text()`. Otra opción es corregir el checklist para que coincida con el diseño.
+20. **severidad**: `LOW`
+    **cláusula o propiedad afectada**: «CORS desactivado»
+    **qué dice el texto**: enumera cuatro encabezados `Access-Control-Allow-*` y omite `Access-Control-Expose-Headers` y `Access-Control-Max-Age`. El diseño dice que se elimina «cualquier encabezado CORS».
+    **cómo corregirlo**: definir el conjunto como «todo encabezado cuyo nombre empiece por `Access-Control-`».
 
-21. **severidad**: `MEDIUM`
-    - **cláusula o propiedad afectada**: `PROP-01` (estrategia).
-    - **qué dice el texto**: la estrategia genera centavos sobre `1..100000000` sin dirigir casos al empate de redondeo. El empate (`neto_centavos × pb ≡ 5000 mod 10000`) es lo único que distingue ROUND_HALF_UP del ROUND_HALF_EVEN que `decimal` usa por defecto. Con una distribución uniforme, los valores donde ambas reglas difieren son el 0,5 % de los netos para 21 % y 27 %, y el 0,25 % para 10,5 %. La probabilidad de no detectar ese error es de alrededor de 43 % con 200 ejemplos y 12 % con 500. Hypothesis no sigue una distribución uniforme, pero la estrategia declarada no garantiza el caso.
-    - **cómo corregirlo**: agregar una segunda estrategia que genere empates (`n = 100k + 50` para 21 % y 27 %, `n = 200k + 100` para 10,5 %), o `@example` fijos (`0.50`/21, `1.00`/10.5, `0.50`/27, más los límites `0.01` y `1000000.00`). Listar esos casos en los tests unitarios.
+21. **severidad**: `LOW`
+    **cláusula o propiedad afectada**: `REQ-02.1` (query en la Página)
+    **qué dice el texto**: la cláusula no dice qué pasa con `GET /?x=1`. Por la definición de Ruta exacta («la query no forma parte del path») se deduce un `200`, pero la cláusula no lo dice y la API sí rechaza la query.
+    **cómo corregirlo**: «WHEN `GET /` recibe … con o sin query, THE Sistema SHALL responder `200`…», o rechazar la query de forma explícita.
 
 22. **severidad**: `MEDIUM`
-    - **cláusula o propiedad afectada**: `PROP-01` (dominio frente a `REQ-01.1`).
-    - **qué dice el texto**: la propiedad verifica solo `calcular_iva` sobre `Decimal` construidos desde centavos y compara IVA y Total numéricamente. `REQ-01.1` también exige el formato de dos decimales y que `tasa` conserve su representación. Una comparación numérica de `Decimal` ignora la escala (`Decimal("21") == Decimal("21.00")`). Las representaciones de entrada aceptadas (`"100"`, `"100.5"`) y su conversión a string de salida solo se cubren con ejemplos.
-    - **cómo corregirlo**: extender la propiedad, o agregar una, sobre `calcular` (DTO) o sobre la API, generando `neto` como string desde la regex válida. Verificar igualdad **de strings** con el modelo de centavos formateado (`f"{c // 100}.{c % 100:02d}"`) para `neto`, `iva` y `total`, y `tasa` idéntica a la recibida.
+    **cláusula o propiedad afectada**: `REQ-02.2` (atomicidad)
+    **qué dice el texto**: «SHALL enviar a la API … sin normalizarlos **y** mostrar el IVA y el Total … mediante `textContent`». Son dos resultados distintos (transmisión literal y presentación segura) que se verifican por separado.
+    **cómo corregirlo**: partirla en `REQ-02.2` (envío literal de `input.value` y `select.value`) y `REQ-02.3` (presentación de `iva` y `total` del `200` mediante `textContent`).
 
-23. **severidad**: `MEDIUM`
-    - **cláusula o propiedad afectada**: `REQ-02.1` y glosario «Página de cálculo».
-    - **qué dice el texto**: «responder `200` con la Página de cálculo», definida como un recurso «con controles para introducir un Neto, seleccionar una Tasa y consultar el cálculo». No se fija el `Content-Type` (`text/html; charset=utf-8`), qué elementos o identificadores deben existir, que el selector tenga exactamente tres opciones, ni la ausencia de recursos externos. Esto último está en `product.md` y en el diseño, no en el requisito. El test de integración no tiene un criterio objetivo.
-    - **cómo corregirlo**: definir el `Content-Type`, los controles por rol o identificador (`input` de Neto, `select` con exactamente `21`, `10.5` y `27`, botón) y «sin referencias a URLs externas». Así el test de integración puede afirmarlos.
+23. **severidad**: `LOW`
+    **cláusula o propiedad afectada**: `REQ-02.2` (verificabilidad de «mostrar»)
+    **qué dice el texto**: «mostrar el IVA y el Total» no dice en qué elementos ni con qué texto exacto (el string recibido o un formato regional). El glosario habla de «control de consulta» y el diseño de «botón».
+    **cómo corregirlo**: fijar los elementos (por ejemplo, `#iva` y `#total`), que el texto mostrado es el string recibido sin transformar, y unificar el término del control.
 
-24. **severidad**: `LOW`
-    - **cláusula o propiedad afectada**: `REQ-02.1` (variantes de `GET /`).
-    - **qué dice el texto**: no se define qué pasa con `HEAD /` (Starlette lo admite automáticamente en rutas `GET` y respondería `200`, no `405`) ni con `GET /` con query string.
-    - **cómo corregirlo**: declarar si `HEAD /` responde `200` sin cuerpo o `405`, y si la query en `GET /` se ignora o se rechaza.
+24. **severidad**: `MEDIUM`
+    **cláusula o propiedad afectada**: `REQ-02.2` y la Testing Strategy del diseño
+    **qué dice el texto**: la verificación declarada es una «inspección automatizada del HTML» y una «construcción literal del body» comprobada sin ejecutar el script. Ninguna prueba ejecuta el JavaScript, y el stack no incluye un navegador ni un motor JS, así que el envío literal y la escritura con `textContent` no se verifican de forma dinámica.
+    **cómo corregirlo**: declarar en `design.md` cómo se ejecuta el script (motor JS o navegador headless, lo que requiere actualizar `tech.md`), o reducir la cláusula a lo que la inspección estática puede probar y dejarlo explícito.
 
-25. **severidad**: `LOW`
-    - **cláusula o propiedad afectada**: Glosario «Solicitud válida» (codificación y ASCII).
-    - **qué dice el texto**: el valor de `neto` «es un string ASCII», pero no se dice si la regla se aplica a los bytes del cuerpo o al valor ya decodificado. Quedan sin definir los escapes JSON (`"\u0031\u0030"` decodifica a `"10"`), el BOM UTF-8 y los cuerpos que no están en UTF-8.
-    - **cómo corregirlo**: fijar que el cuerpo es UTF-8 sin BOM y que la regex se aplica al valor decodificado (o prohibir los escapes `\u`). Agregar tests para cada caso.
+25. **severidad**: `MEDIUM`
+    **cláusula o propiedad afectada**: «Ruta exacta» (`REQ-03.1`)
+    **qué dice el texto**: «coincide byte a byte» no dice contra qué representación se compara: el `raw_path` o el `path` decodificado de ASGI. `/api/calculos%2Diva` y `/%2F` dan `404` en un caso y coinciden en el otro.
+    **cómo corregirlo**: «la comparación se hace sobre el path crudo (`raw_path`), sin decodificar porcentajes; cualquier `%` en el path responde `404`», o la alternativa elegida.
 
 26. **severidad**: `LOW`
-    - **cláusula o propiedad afectada**: Checklist «¿Qué revelan los encabezados de respuesta?».
-    - **qué dice el texto**: «no expone versiones de dependencias ni del servidor». Eso permite `server: uvicorn` (identidad sin versión), que uvicorn envía por defecto, aunque `checklist-transversal.md` §9 pregunta también por el servidor. No hay una cláusula EARS ni un test declarado en el diseño.
-    - **cómo corregirlo**: escribir «las respuestas no incluyen los encabezados `Server` ni `X-Powered-By`», convertirlo en cláusula y agregar un test de integración sobre `200`, `404` y `422`.
+    **cláusula o propiedad afectada**: `REQ-03.2` (fallas con cuerpo grande)
+    **qué dice el texto**: se limita a solicitudes «cuyo cuerpo no supera 1024 bytes». Una falla no controlada mientras se procesa una solicitud de más de 1024 bytes (por ejemplo, dentro del middleware de tamaño o al construir el `413`) no tiene respuesta definida.
+    **cómo corregirlo**: quitar la condición de tamaño de `REQ-03.2` y apoyarse en la precedencia del hallazgo 3.
 
-27. **severidad**: `LOW`
-    - **cláusula o propiedad afectada**: Respuesta `405`.
-    - **qué dice el texto**: no se define si el `405` incluye el encabezado `Allow` (que RFC 9110 exige) ni su valor.
-    - **cómo corregirlo**: declarar `Allow: POST` en `405` de `/api/calculos-iva` y `Allow: GET` (o `GET, HEAD`) en `/`.
+27. **severidad**: `MEDIUM`
+    **cláusula o propiedad afectada**: `REQ-03.3` e «Identificador de correlación» (forma canónica)
+    **qué dice el texto**: «UUID opaco nuevo». No fija versión, mayúsculas ni formato textual (36 caracteres con guiones, sin llaves ni prefijo `urn:uuid:`). Un test no puede validar el formato.
+    **cómo corregirlo**: «UUID versión 4 en forma canónica minúscula de RFC 9562, 36 caracteres `8-4-4-4-12`, idéntico en `X-Correlation-ID` y en `correlation_id`».
 
-28. **severidad**: `LOW`
-    - **cláusula o propiedad afectada**: Checklist «¿Las propiedades usan un oráculo independiente?» frente a `PROP-01`.
-    - **qué dice el texto**: requisitos anuncia «un modelo Decimal de referencia … con al menos 100 ejemplos». El diseño usa un modelo de enteros de centavos con 200 ejemplos en CI y 500 en Gate.
-    - **cómo corregirlo**: alinear el checklist con el diseño («modelo entero de centavos; perfiles `ci` 200 y `gate` 500»).
+28. **severidad**: `MEDIUM`
+    **cláusula o propiedad afectada**: `REQ-03.3` y la fila «¿Hay formato de error único?» del checklist
+    **qué dice el texto**: «Todas las respuestas incluyen el identificador» y «todos los errores … usan el Problema sanitizado». Las respuestas que genera el servidor ASGI antes de llegar a la aplicación (HTTP malformado → `400`, encabezados demasiado grandes → `431`, `Content-Length` inválido) no pueden cumplir ninguna de las dos cosas, y ninguna cláusula ni exclusión las menciona.
+    **cómo corregirlo**: declarar en «Fuera de alcance» que las respuestas emitidas por el servidor HTTP antes de la aplicación no siguen el contrato, o definir su tratamiento.
 
 29. **severidad**: `LOW`
-    - **cláusula o propiedad afectada**: `PROP-01` (límites del dominio).
-    - **qué dice el texto**: «número entero de centavos entre `1` y `100000000`». No se dice si los límites son inclusivos. Una estrategia exclusiva dejaría fuera `0.01` y `1000000.00`, que sí son válidos.
-    - **cómo corregirlo**: escribir «de `1` a `100000000`, ambos inclusive» (`st.integers(min_value=1, max_value=100_000_000)`) y fijar ambos límites con `@example`.
+    **cláusula o propiedad afectada**: «Problema sanitizado» (tipo de `status`)
+    **qué dice el texto**: enumera `413`, `422`, etc., sin decir si `status` es un número JSON o un string.
+    **cómo corregirlo**: «`status` es un entero JSON igual al estado HTTP» (RFC 9457 §3.1.2).
 
-30. **severidad**: `LOW`
-    - **cláusula o propiedad afectada**: Checklist «¿Qué variables y secretos requiere la Feature?».
-    - **qué dice el texto**: excluye variables propias y deja «la configuración de plataforma fuera de alcance». `tech.md` declara `DI_JWT_SECRET` obligatoria y `main.py` arranca con `Settings.desde_entorno()`. No queda claro si la demo exige un secreto JWT que no usa, ni qué pasa al arrancar sin él.
-    - **cómo corregirlo**: declarar si `DI_JWT_SECRET` y `DI_DATABASE_URL` siguen siendo obligatorias para arrancar esta app, o que `Settings` no las exige en la demo.
+30. **severidad**: `MEDIUM`
+    **cláusula o propiedad afectada**: fila «¿Qué datos se registran en logs?» del checklist y Error Handling del diseño
+    **qué dice el texto**: excluye cuerpos, encabezados, tokens y datos personales, pero no menciona path, query string ni los valores recibidos. El access log de uvicorn registra path y query por defecto, y `security-policies.md` §3.4 lo señala como defecto recurrente. Con eso, una query arbitraria enviada a la API termina en los logs.
+    **cómo corregirlo**: agregar «no se registran path, query, valores de `neto` y `tasa` ni mensajes de excepción; el access log nativo está desactivado o reemplazado por uno que registra solo método, Ruta exacta o `<otra>`, estado y `correlation_id`».
 
-31. **severidad**: `LOW`
-    - **cláusula o propiedad afectada**: `design.md` «Components and Interfaces» frente a `structure.md` §2.3.
-    - **qué dice el texto**: el router «invoca servicio» sin indicar cómo lo obtiene. `structure.md` exige que `presentation/` obtenga los servicios desde `wiring.py`, y `wiring.py` no figura en la tabla de componentes.
-    - **cómo corregirlo**: agregar `src/demo_iva/wiring.py` (MOD) a la tabla, o declarar que el servicio puro se importa directamente porque no tiene dependencias y que la excepción está aceptada.
+31. **severidad**: `MEDIUM`
+    **cláusula o propiedad afectada**: Checklist transversal (logs y encabezados de respuesta)
+    **qué dice el texto**: los cierres «la Feature no registra…» y «no expone versiones … en encabezados» son definiciones del checklist sin una cláusula `REQ-XX`. Por `testing-tdd.md` §4.2 toda cláusula tiene un test trazado, y estas obligaciones no tienen identificador ni test.
+    **cómo corregirlo**: convertirlas en cláusulas EARS (por ejemplo, `REQ-03.4` para encabezados sin versión ni identidad del servidor y `REQ-03.5` para el contenido de los logs) y declarar su verificación en el diseño.
 
-32. **severidad**: `LOW`
-    - **cláusula o propiedad afectada**: Glosario «Solicitud inválida» (query «vacío»).
-    - **qué dice el texto**: «cualquier parámetro de query, vacío o repetido». No dice si `POST /api/calculos-iva?` (signo `?` sin parámetros) cuenta como query.
-    - **cómo corregirlo**: definir que la presencia del carácter `?` en el target de la solicitud, aun sin parámetros, la vuelve inválida (o lo contrario). Agregar el test.
+32. **severidad**: `MEDIUM`
+    **cláusula o propiedad afectada**: Seguridad y configuración (variables de entorno)
+    **qué dice el texto**: `tech.md` declara `DI_JWT_SECRET` obligatoria (mínimo 32 caracteres) y `DI_DATABASE_URL`, y `structure.md` arma la app con `Settings.desde_entorno()`. La spec excluye JWT y persistencia pero no dice si la Feature exige esas variables para arrancar ni qué pasa sin ellas. El checklist transversal §8 queda sin cerrar.
+    **cómo corregirlo**: agregar al checklist «la Feature no lee variables de entorno; la app arranca sin `DI_JWT_SECRET` ni `DI_DATABASE_URL`», o declarar cuáles siguen siendo obligatorias y el error de arranque (sin valores, `SecretStr`).
 
-**Total**: `CRITICAL` 2 · `HIGH` 5 · `MEDIUM` 16 · `LOW` 9
+33. **severidad**: `LOW`
+    **cláusula o propiedad afectada**: fila «¿Qué revelan los encabezados de respuesta?» del checklist
+    **qué dice el texto**: solo prohíbe exponer versiones. uvicorn emite `server: uvicorn` por defecto, que identifica el servidor sin versión, y el checklist transversal §9 pregunta por «versiones o el servidor».
+    **cómo corregirlo**: «las respuestas no incluyen el encabezado `Server` ni `X-Powered-By`» (por ejemplo, con `server_header=False` en uvicorn).
+
+34. **severidad**: `LOW`
+    **cláusula o propiedad afectada**: Página de cálculo (encabezados de seguridad)
+    **qué dice el texto**: la Página ejecuta JavaScript propio «sin recursos externos», pero no se define ninguna `Content-Security-Policy` ni `X-Content-Type-Options` que haga cumplir esa restricción en el navegador.
+    **cómo corregirlo**: definir encabezados constantes para `GET /` (por ejemplo, `Content-Security-Policy: default-src 'self'` y `X-Content-Type-Options: nosniff`) o excluirlos de forma explícita.
+
+35. **severidad**: `LOW`
+    **cláusula o propiedad afectada**: «Fuera de alcance» de `requirements.md`
+    **qué dice el texto**: excluye «límites de concurrencia» pero no «límites de tasa» (rate limiting), que `product.md` §6 sí excluye. Lo que el cliente firma no refleja esa decisión.
+    **cómo corregirlo**: agregar «límites de tasa» a «Fuera de alcance».
+
+36. **severidad**: `MEDIUM`
+    **cláusula o propiedad afectada**: `design.md`, componente `presentation/schemas.py`
+    **qué dice el texto**: «Validar los strings admitidos sin normalizarlos» con Pydantic v2 `strict=True`, sin decir cómo se ancla la expresión regular. El `pattern` de Pydantic v2 busca coincidencias sin anclar, y `security-policies.md` §3.1 exige `re.fullmatch` o `\A…\Z`. Sin anclaje, `"100abc"` pasaría la validación.
+    **cómo corregirlo**: especificar en el diseño `re.fullmatch` (o el patrón `^(?:0|[1-9][0-9]{0,6})(?:\.[0-9]{1,2})?$` con el motor de Pydantic, que no acepta `\n` final) y un test con `"100\n"` y `"100abc"`.
+
+37. **severidad**: `LOW`
+    **cláusula o propiedad afectada**: `design.md`, tabla de componentes (`wiring.py`)
+    **qué dice el texto**: marca `src/demo_iva/wiring.py` como `MOD`, pero `structure.md` §1 dice que desde el Día 0 solo existen `app.py`, `tables.py` y `shared/db.py`.
+    **cómo corregirlo**: marcarlo como `NEW` o confirmar que ya existe.
+
+38. **severidad**: `MEDIUM`
+    **cláusula o propiedad afectada**: `PROP-01` (estrategia)
+    **qué dice el texto**: el enunciado cubre «Netos válidos», pero la estrategia los genera como «enteros de 1 a 100000000 centavos», es decir, siempre con exponente `-2`. Los Netos válidos también llegan con escala 0 o 1 (`Decimal("100")`, `Decimal("100.5")`), que el dominio recibe tal cual porque la API no normaliza. Esas escalas quedan solo en los ejemplos unitarios, y la estrategia es más estrecha que el dominio declarado (`testing-tdd.md` §2: propiedad `WEAK`).
+    **cómo corregirlo**: generar el Neto como `Decimal` del string con 0, 1 o 2 decimales (por ejemplo, centavos más `st.sampled_from` de la representación válida que exista para ese valor) y comparar contra el oráculo en centavos.
+
+39. **severidad**: `LOW`
+    **cláusula o propiedad afectada**: `REQ-01.5` y `REQ-01.3` (frontera de validación)
+    **qué dice el texto**: la frontera entre `200` y `422` se verifica solo con «categorías de `422`», es decir, con ejemplos. No hay una propiedad sobre el espacio de strings de `neto` que compare la decisión con un oráculo independiente del formato y el rango.
+    **cómo corregirlo**: agregar `PROP-02`: para todo string generado (ASCII y Unicode, con blancos y escapes), la API responde `200` si y solo si el oráculo del test (expresión regular anclada y rango en centavos) lo acepta; si no, responde `422`.
+
+---
+
+**Total: CRITICAL 1 · HIGH 2 · MEDIUM 22 · LOW 14**
