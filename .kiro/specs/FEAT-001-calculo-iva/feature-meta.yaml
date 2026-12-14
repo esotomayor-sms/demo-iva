@@ -13,7 +13,7 @@ sizing:
   waves_count: 7
 lifecycle:
   status: SPECIFYING
-  spec_version: 1.4.2
+  spec_version: 1.4.3
   ears_analysis_clean: false
   requirements_sha256: ''
   gate_1_spec_signoff:
