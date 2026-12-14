@@ -2,7 +2,7 @@
 
 ## Overview
 
-Plan TDD para entregar el cálculo público de IVA por API y Página de cálculo, sin persistencia, autenticación ni CORS. Cada paso conserva la precedencia global de cuerpo, ruta, método y validación definida en requisitos v1.1.0.
+Plan TDD para entregar el cálculo público de IVA por API y Página de cálculo, sin persistencia, autenticación ni CORS. Cada paso conserva la precedencia global de cuerpo, falla no controlada, ruta, método y validación definida en requisitos v1.2.0.
 
 > Las tareas siguen RED → GREEN → REFACTOR. Este documento es un plan y no autoriza su ejecución.
 
@@ -27,13 +27,15 @@ Plan TDD para entregar el cálculo público de IVA por API y Página de cálculo
   - _Requirements: REQ-01.1, REQ-01.2, REQ-01.3_
 
 - [ ]* 2.3 Escribir pruebas de integración RED del contrato de API, precedencia y errores.
-  - Cubrir `200`, categorías de `422`, cuerpo de 1025 bytes que gana sobre ruta, método y contenido, rutas no exactas sin redirect, `405` incluido `OPTIONS`, CORS desactivado, Problemas sanitizados, correlación y `500` forzado.
+  - Cubrir `200`, categorías de `422`, cuerpo de 1025 bytes que gana sobre ruta, método y contenido, y que un `413` ya decidido no se reemplaza por una falla posterior; cubrir también una falla no controlada posterior a la decisión de cuerpo dentro del límite que prevalece sobre un resultado pendiente con `500`.
+  - Cubrir rutas no exactas sin redirect, `405` incluido `OPTIONS`, CORS desactivado, Problemas sanitizados, correlación y `500` forzado.
   - Usar marcadores de solicitud para demostrar ausencia de reflexión en cuerpo y encabezados de los errores.
   - _Requirements: REQ-01.3 a REQ-01.7, REQ-03.1 a REQ-03.3_
 
 - [ ]* 2.4 Escribir pruebas de integración RED de la Página de cálculo.
-  - Comprobar `200`, `Content-Type: text/html; charset=utf-8`, controles requeridos, tres tasas, ausencia de recursos externos, transmisión literal sin normalización y asignación con `textContent`.
-  - _Requirements: REQ-02.1, REQ-02.2_
+  - Comprobar `200`, `Content-Type: text/html; charset=utf-8`, controles requeridos, tres tasas, ausencia de recursos externos y transmisión literal sin normalización solo para la Solicitud de cálculo válida completa.
+  - Comprobar que el script asigna el `200` con `textContent` a `#iva` y `#total`, y que ante un estado distinto de `200` o una Falla de red vacía ambos elementos y asigna exactamente `No se pudo calcular el IVA.` a `#error-calculo.textContent`.
+  - _Requirements: REQ-02.1 a REQ-02.5_
 
 - [ ] 3. Checkpoint - Ensure all tests pass, ask the user if questions arise.
   - Confirmar que los contratos y la evidencia RED fallan solo por comportamiento aún no implementado.
@@ -49,12 +51,12 @@ Plan TDD para entregar el cálculo público de IVA por API y Página de cálculo
   - _Requirements: REQ-01.3, REQ-01.5_
 
 - [ ] 4.3 Implementar límite global, correlación, Problemas sanitizados y clasificación previa de ruta y método.
-  - Aplicar `413` antes de ruta, método y parser en todas las solicitudes; eliminar redirects de barra; producir `404`, `405`, `500` y encabezados de correlación conforme al contrato cerrado; eliminar encabezados CORS y de versión.
+  - Aplicar `413` antes de ruta, método y parser en todas las solicitudes y no reemplazar un `413` ya decidido. Tras decidir un cuerpo dentro del límite, traducir una falla no controlada previa al envío a `500`, que prevalece sobre el resultado pendiente; producir `404`, `405` y encabezados de correlación conforme al contrato cerrado; eliminar encabezados CORS y de versión.
   - _Requirements: REQ-01.4, REQ-01.6, REQ-01.7, REQ-03.1, REQ-03.2, REQ-03.3_
 
 - [ ] 4.4 Implementar la Página de cálculo autónoma.
-  - Servir HTML UTF-8 sin recursos externos, enviar los textos de los controles sin recortes ni conversión y escribir IVA y Total con `textContent`.
-  - _Requirements: REQ-02.1, REQ-02.2_
+  - Servir HTML UTF-8 sin recursos externos. Para textos que formen una Solicitud de cálculo válida completa, enviar los valores de los controles sin recortes ni conversión; para un `200`, escribir IVA y Total con `textContent`; ante otro estado o una Falla de red, vaciar resultados y escribir exactamente `No se pudo calcular el IVA.` mediante `#error-calculo.textContent`.
+  - _Requirements: REQ-02.1 a REQ-02.5_
 
 - [ ] 5.1 Integrar la fábrica de aplicación y el wiring de la Feature.
   - Registrar los componentes en el orden de precedencia requerido, desactivar documentación interactiva y OpenAPI, y conectar el router con el servicio mediante `wiring.py`.
@@ -65,7 +67,7 @@ Plan TDD para entregar el cálculo público de IVA por API y Página de cálculo
 
 - [ ]* 7.1 Ejecutar y mantener la evidencia automatizada de la Feature.
   - Ejecutar ruff, mypy, pruebas unitarias, integración y PBT con perfiles `ci` y `gate`; corregir solo código de producción ante fallos.
-  - _Requirements: REQ-01.1 a REQ-01.7, REQ-02.1, REQ-02.2, REQ-03.1 a REQ-03.3_
+  - _Requirements: REQ-01.1 a REQ-01.7, REQ-02.1 a REQ-02.5, REQ-03.1 a REQ-03.3_
 
 ## Notes
 

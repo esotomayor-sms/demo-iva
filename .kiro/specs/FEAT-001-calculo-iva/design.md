@@ -1,6 +1,6 @@
 # Diseño Técnico y Propiedades de Correctitud (`design.md`) — `FEAT-001`
 
-> **Trazado a**: [requirements.md](./requirements.md) v1.1.0
+> **Trazado a**: [requirements.md](./requirements.md) v1.2.0
 > **Gobernado por**: `product.md`, `structure.md`, `tech.md`, `security-policies.md` y `testing-tdd.md`
 
 ## Overview
@@ -15,7 +15,7 @@ La Feature añade un cálculo puro de IVA y lo expone mediante una API pública 
 - La aplicación genera un identificador de correlación antes de cualquier respuesta y lo agrega a todos los resultados. Los handlers de error construyen objetos cerrados, constantes y sanitizados.
 - La validación de `POST /api/calculos-iva` es posterior al límite, al path y al método. Un lector JSON detecta miembros duplicados mediante `object_pairs_hook`; Pydantic v2 con `strict=True` y `extra="forbid"` completa la validación estructural.
 - CORS está desactivado. No se agrega middleware CORS ni se emiten encabezados `Access-Control-Allow-*`; `OPTIONS` sigue el camino de `405`.
-- El navegador transmite `input.value` y `select.value` sin `trim`, conversión numérica ni transformación regional. Escribe resultados exclusivamente con `textContent`.
+- El navegador transmite `input.value` y `select.value` sin `trim`, conversión numérica ni transformación regional cuando los textos forman una Solicitud de cálculo válida completa. Para un `200`, escribe los resultados exclusivamente con `textContent`; ante otro estado de API o una falla de red, vacía los resultados y escribe el mensaje constante definido mediante `textContent`.
 - La app se crea con `docs_url=None`, `redoc_url=None`, `openapi_url=None` y sin encabezados que revelen versiones.
 
 ## Architecture
@@ -60,12 +60,12 @@ sequenceDiagram
 ### Request lifecycle and precedence
 
 1. El middleware de contexto crea un UUID opaco y lo guarda antes de procesar la solicitud.
-2. El middleware global de tamaño rechaza un cuerpo de más de 1024 bytes con `413 REQUEST_BODY_TOO_LARGE`, sin delegar en el enrutamiento, la verificación del método ni el parser. Este paso aplica a toda ruta, incluso `GET /`, paths inexistentes y documentación desactivada.
-3. Un clasificador previo al router comprueba el path exacto. Con cuerpo dentro del límite, un path distinto de `/` o `/api/calculos-iva` devuelve `404 ROUTE_NOT_FOUND`; no hay redirección `307`.
-4. El clasificador comprueba el método. `GET` es el único método para `/`; `POST` es el único método para `/api/calculos-iva`. Cualquier otro método, incluido `OPTIONS`, devuelve `405 METHOD_NOT_ALLOWED`.
-5. Solo el `POST` exacto de la API verifica ausencia de query, un único `Content-Type: application/json`, JSON, claves duplicadas y esquema de Solicitud de cálculo válida. Las fallas de este paso devuelven `422 INVALID_CALCULATION_REQUEST`.
-6. El servicio calcula y entrega el Resultado de cálculo con `200`; `GET /` entrega la Página de cálculo con `200` y HTML UTF-8.
-7. Un handler final traduce excepciones no controladas a `500 INTERNAL_SERVER_ERROR`. Todos los caminos incluyen el encabezado de correlación y eliminan encabezados CORS.
+2. El middleware global de tamaño rechaza un cuerpo de más de 1024 bytes con `413 REQUEST_BODY_TOO_LARGE`, sin delegar en el enrutamiento, la verificación del método ni el parser. Este paso aplica a toda ruta, incluso `GET /`, paths inexistentes y documentación desactivada. Una vez decidido el `413`, ningún fallo posterior puede sustituir esa respuesta.
+3. Tras decidir que el cuerpo no supera 1024 bytes, cualquier falla no controlada antes de enviar una respuesta se traduce en `500 INTERNAL_SERVER_ERROR` y prevalece sobre el resultado pendiente. El handler final construye el Problema sanitizado, conserva el identificador de correlación y elimina encabezados CORS.
+4. Si no ocurre una falla no controlada, un clasificador previo al router comprueba el path exacto. Con cuerpo dentro del límite, un path distinto de `/` o `/api/calculos-iva` devuelve `404 ROUTE_NOT_FOUND`; no hay redirección `307`.
+5. El clasificador comprueba el método. `GET` es el único método para `/`; `POST` es el único método para `/api/calculos-iva`. Cualquier otro método, incluido `OPTIONS`, devuelve `405 METHOD_NOT_ALLOWED`.
+6. Solo el `POST` exacto de la API verifica ausencia de query, un único `Content-Type: application/json`, JSON, claves duplicadas y esquema de Solicitud de cálculo válida. Las fallas de este paso devuelven `422 INVALID_CALCULATION_REQUEST`.
+7. El servicio calcula y entrega el Resultado de cálculo con `200`; `GET /` entrega la Página de cálculo con `200` y HTML UTF-8. El script de la Página transmite los valores sin normalizarlos solo para la Solicitud de cálculo válida completa. Con un `200`, asigna `iva` y `total` a `#iva.textContent` y `#total.textContent`; con otro estado o una falla de red, vacía ambos y asigna exactamente `No se pudo calcular el IVA.` a `#error-calculo.textContent`.
 
 No hay autenticación, autorización, idempotencia, persistencia, control de concurrencia ni CORS porque las decisiones de demo los excluyen o desactivan expresamente.
 
@@ -83,11 +83,11 @@ No hay autenticación, autorización, idempotencia, persistencia, control de con
 | Module application | `src/demo_iva/modules/calculo_iva/application/dto.py` | NEW | DTO de Resultado de cálculo sin tablas SQL. | REQ-01.3 |
 | Module presentation | `src/demo_iva/modules/calculo_iva/presentation/schemas.py` | NEW | Validar los strings admitidos sin normalizarlos. | REQ-01.5 |
 | Module presentation | `src/demo_iva/modules/calculo_iva/presentation/router.py` | NEW | Clasificar método, leer entrada limitada, detectar duplicados, invocar el servicio y responder JSON. | REQ-01.3, REQ-01.5, REQ-01.6, REQ-01.7 |
-| Module presentation | `src/demo_iva/modules/calculo_iva/presentation/page.py` | NEW | Entregar HTML, CSS y JavaScript propios de la Página de cálculo. | REQ-02.1, REQ-02.2 |
+| Module presentation | `src/demo_iva/modules/calculo_iva/presentation/page.py` | NEW | Entregar HTML, CSS y JavaScript propios de la Página de cálculo, incluido el camino de éxito y el de error. | REQ-02.1 a REQ-02.5 |
 | Tests | `tests/unit/test_calculo_iva_service.py` | NEW | Ejemplos de dominio, redondeos y DTO. | REQ-01.1, REQ-01.2 |
 | Tests | `tests/properties/test_calculo_iva_pbt.py` | NEW | Propiedad `PROP-01` con Hypothesis. | REQ-01.1, REQ-01.2 |
 | Tests | `tests/integration/test_calculo_iva_api.py` | NEW | Contrato API, precedencia global, errores, CORS, rutas y correlación. | REQ-01.3 a REQ-01.7, REQ-03.1 a REQ-03.3 |
-| Tests | `tests/integration/test_calculo_iva_page.py` | NEW | Contrato HTML y transmisión literal del script. | REQ-02.1, REQ-02.2 |
+| Tests | `tests/integration/test_calculo_iva_page.py` | NEW | Contrato HTML, transmisión literal y tratamiento de resultados y errores del script. | REQ-02.1 a REQ-02.5 |
 
 ### Domain and application interfaces
 
@@ -158,7 +158,9 @@ Los errores definidos usan `application/problem+json` y exactamente cinco miembr
 
 ### Page contract
 
-`GET /` responde un documento HTML autónomo con `Content-Type: text/html; charset=utf-8`, sin recursos externos ni paso de build. Incluye un `input` de texto para Neto, un `select` con exactamente `21`, `10.5` y `27`, y un botón de cálculo. El script compone el cuerpo JSON desde los valores de los controles sin `trim`, sin parsear a número y sin reemplazar comas. Tras un resultado `200`, asigna `iva` y `total` usando `element.textContent`; no usa `innerHTML`, `outerHTML`, `insertAdjacentHTML` ni `document.write`.
+`GET /` responde un documento HTML autónomo con `Content-Type: text/html; charset=utf-8`, sin recursos externos ni paso de build. Incluye un `input` de texto para Neto, un `select` con exactamente `21`, `10.5` y `27`, un botón de cálculo y los elementos `#iva`, `#total` y `#error-calculo`. El script compone el cuerpo JSON desde los valores de los controles sin `trim`, sin parsear a número y sin reemplazar comas cuando dichos valores forman una Solicitud de cálculo válida completa. Tras un resultado `200`, asigna los strings `iva` y `total` recibidos a `#iva.textContent` y `#total.textContent`. Ante una respuesta de API distinta de `200` o una falla de red, vacía `#iva.textContent` y `#total.textContent` y asigna exactamente `No se pudo calcular el IVA.` a `#error-calculo.textContent`. No usa `innerHTML`, `outerHTML`, `insertAdjacentHTML` ni `document.write`.
+
+Trazabilidad de este contrato: `REQ-02.1`, `REQ-02.2`, `REQ-02.3`, `REQ-02.4` y `REQ-02.5`.
 
 ## Correctness Properties
 
@@ -178,7 +180,7 @@ Trazabilidad: `REQ-01.1`, `REQ-01.2`.
 
 ## Error Handling
 
-El middleware y los handlers convierten exclusivamente las condiciones definidas en `413`, `404`, `405`, `422` y `500` del contrato. El `413` prevalece en toda ruta y método. Después del límite, la ruta prevalece sobre el método, y el método prevalece sobre la validación de la API. No se expone documentación interactiva, OpenAPI ni `/health`.
+El middleware y los handlers convierten exclusivamente las condiciones definidas en `413`, `404`, `405`, `422` y `500` del contrato. El `413` prevalece en toda ruta y método, y no se sustituye después de estar decidido. Tras decidir que el cuerpo no supera 1024 bytes, una falla no controlada previa al envío de la respuesta prevalece sobre todo resultado pendiente y se traduce en `500`. Si no ocurre una falla no controlada, la ruta prevalece sobre el método, y el método prevalece sobre la validación de la API. No se expone documentación interactiva, OpenAPI ni `/health`.
 
 Los logs usan `logging` con `correlation_id`, sin cuerpos de solicitud, encabezados, tokens, PII, mensajes de parseo ni detalles de excepciones en las respuestas. Los encabezados de respuesta eliminan versiones de framework y servidor. El middleware de salida elimina cualquier encabezado CORS, incluso en los caminos de error.
 
@@ -191,6 +193,6 @@ El desarrollo sigue TDD: contratos y pruebas RED, implementación mínima GREEN 
 | Unit tests | Límites `0.01` y `1000000.00`, las tres Tasas, importes con cero, uno y dos decimales, redondeos de empate, Total y formateo de DTO. |
 | Property test | `PROP-01` con Hypothesis, oráculo de centavos independiente, empates explícitos, perfil `ci` de 200 ejemplos y perfil `gate` de 500. |
 | Integration tests de API | `200` para solicitudes válidas; categorías de `422`; `413` global antes de ruta/método; `404` de rutas no exactas sin redirect; `405` y `OPTIONS`; CORS desactivado; contratos sanitizados; correlación; fallo forzado `500`; y documentación desactivada. |
-| Integration tests de página | `200` y media type HTML, controles requeridos, tasas cerradas, ausencia de recursos externos, construcción literal del body y uso exclusivo de `textContent` para los resultados. |
+| Integration tests de página | `200` y media type HTML, controles requeridos, tasas cerradas, ausencia de recursos externos, transmisión literal sin normalización para la Solicitud de cálculo válida completa, asignaciones de éxito con `textContent`, y vaciado de resultados más el mensaje constante de error ante estado distinto de `200` o Falla de red. |
 
 Cada test de Problema sanitizado inserta marcadores en path, query, encabezados o cuerpo y comprueba que ningún marcador aparece en cuerpo ni encabezados de respuesta. Los tests de correlación comprueban el encabezado en `200`, `404`, `405`, `413`, `422` y `500`, su correspondencia con el cuerpo de error y que un valor entrante se ignora.
