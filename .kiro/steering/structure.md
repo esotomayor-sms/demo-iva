@@ -2,6 +2,9 @@
 inclusion: always
 ---
 # Estructura y Arquitectura Limpia — `demo-iva` (`structure.md`)
+
+> **Demo**: lo excluido en `product.md` §6 «Decisiones de la demo» no aplica en este producto.
+
 ## 1. Paquete y capas
 ```text
 src/demo_iva/

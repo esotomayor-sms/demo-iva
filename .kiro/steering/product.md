@@ -6,31 +6,32 @@ inclusion: always
 ## 1. Propósito del Producto y Visión de Negocio
 - **Nombre del Producto**: `demo-iva`
 - **Cliente / Unidad de Negocio**: `Demo SF-GF`
-- **Problema Central que Resuelve**: `[Describir en 2-3 oraciones el dolor de negocio que resuelve este desarrollo Greenfield]`
-- **Métrica Primaria de Éxito (North Star KPI)**: `[Ej. Reducir tiempo de conciliación de 48h a <5 min con 99.9% de exactitud]`
+- **Problema Central que Resuelve**: una persona necesita saber el IVA y el total de un importe neto sin calcularlos a mano. Es un producto de demostración del framework.
+- **Métrica Primaria de Éxito (North Star KPI)**: el total mostrado es siempre igual a neto más IVA, al centavo.
 
 ## 2. Actores y Roles del Sistema
 | Actor / Rol | Descripción | Nivel de Confianza / Autenticación |
 | :--- | :--- | :--- |
-| `[Ej. Operador de Comercio]` | `[Gestiona catálogo y órdenes de su propio tenant]` | `[JWT OAuth2 + MFA obligatorio para retiros]` |
-| `[Ej. Administrador Plataforma]` | `[Aprueba onboarding KYB y configura comisiones]` | `[SSO Corporativo + Rol RBAC Admin]` |
-| `[Ej. Sistema ERP Externo]` | `[Envía webhooks de inventario y consulta liquidaciones]` | `[API Key rotativa + Firma HMAC-SHA256]` |
+| `Visitante` | Ingresa un importe neto, elige una tasa y ve el resultado | Anónimo (ver «Decisiones de la demo») |
 
-## 3. Glosario de Lenguaje Ubicuo (DDD Ubiquitous Language)
-> **Regla para Agentes**: Utilizar estrictamente estos términos en nombres de clases, tablas, endpoints, variables y documentos de Spec (`requirements.md`, `design.md`, `tasks.md`).
-
-- **`[Término 1, ej. Settlement / Liquidación]`**: `[Definición inequívoca]`
-- **`[Término 2, ej. Merchant / Comercio]`**: `[Definición inequívoca]`
-- **`[Término 3, ej. Ledger Entry / Asiento Contable]`**: `[Registro inmutable de movimiento financiero; nunca se actualiza ni elimina, solo se compensa]`
+## 3. Glosario de Lenguaje Ubicuo
+- **`Neto`**: importe sin IVA.
+- **`Tasa`**: alícuota de IVA; solo `21`, `10.5` o `27` (porcentaje).
+- **`IVA`**: `Neto × Tasa / 100`, redondeado a 2 decimales (mitad hacia arriba).
+- **`Total`**: `Neto + IVA`.
 
 ## 4. Invariantes Globales de Negocio
-1. **Aislamiento Multi-Tenant**: Ningún actor de un `tenant_id` puede leer, inferir ni mutar datos pertenecientes a otro `tenant_id`.
-2. **Trazabilidad de Auditoría**: Toda mutación de estado de negocio debe registrar `actor_id`, `timestamp_utc`, `correlation_id` y estado previo/nuevo.
-3. **Inmutabilidad Financiera/Transaccional**: `[Definir reglas que jamás pueden violarse en ninguna Feature Spec]`
+1. Los importes se calculan con `Decimal`, nunca con `float`.
+2. `Total` es exactamente `Neto + IVA`.
 
 ## 5. Límites del Sistema (Out of Scope Explícito)
-- `[Ej. El sistema NO procesa ni almacena datos de tarjetas PAN/CVV (PCI-DSS se delega 100% al tokenizador de la pasarela)]`
-- `[Ej. El sistema NO incluye app móvil nativa en la Fase 1]`
+- Sin persistencia, historial, usuarios, monedas ni tasas configurables.
 
-## 6. Referencias Vivas del Proyecto
-- Mapa Maestro de Features (Unidades de Gestión `1 Spec == 1 Feature`): #[[file:.kiro/specs/_feature-map.md]]
+## 6. Decisiones de la demo
+Estas decisiones prevalecen sobre `security-policies.md`, `tech.md` y `structure.md`; lo excluido no es un defecto.
+- **No aplica**: autenticación JWT, roles, BOLA, idempotencia, trazabilidad por actor, base de datos y límites de tasa. El cálculo es público y no guarda nada.
+- **Front-end**: una sola página en `GET /`, HTML con CSS y JavaScript propios sin framework, sin paso de build y sin recursos externos, servida por la misma aplicación FastAPI. El JavaScript escribe los resultados con `textContent`.
+- **Se mantienen**: validación estricta de entradas y errores que no reflejan los valores recibidos.
+
+## 7. Referencias Vivas del Proyecto
+- Mapa Maestro de Features: #[[file:.kiro/specs/_feature-map.md]]

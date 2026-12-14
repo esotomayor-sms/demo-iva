@@ -3,6 +3,8 @@ inclusion: always
 ---
 # Security & DevSecOps Policies (`security-policies.md`)
 
+> **Demo**: lo excluido en `product.md` §6 «Decisiones de la demo» no aplica en este producto.
+
 ## 1. Principios de Seguridad por Diseño (Zero-Trust & Least Privilege)
 Este documento define las reglas obligatorias que tanto el motor constructor (**Kiro**) como el motor auditor (**Antigravity Gatekeeper**) verifican en cada Feature Spec.
 

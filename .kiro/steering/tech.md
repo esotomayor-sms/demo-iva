@@ -2,6 +2,9 @@
 inclusion: always
 ---
 # Stack y Restricciones de Ingeniería — `demo-iva` (`tech.md`)
+
+> **Demo**: lo excluido en `product.md` §6 «Decisiones de la demo» no aplica en este producto.
+
 ## 1. Stack oficial
 - **Lenguaje**: Python 3.12+, tipado estricto.
 - **Gestión**: exclusivamente `uv` (`uv sync`, `uv run`). Prohibido `pip install` directo, `poetry` o `conda`.
