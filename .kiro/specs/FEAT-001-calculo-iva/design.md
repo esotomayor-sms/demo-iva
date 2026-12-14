@@ -1,6 +1,6 @@
 # Diseño Técnico y Propiedades de Correctitud (`design.md`) — `FEAT-001`
 
-> **Trazado a**: [requirements.md](./requirements.md) v1.4.0
+> **Trazado a**: [requirements.md](./requirements.md) v1.4.1
 > **Gobernado por**: `product.md`, `structure.md`, `tech.md`, `security-policies.md` y `testing-tdd.md`
 
 ## Overview
@@ -65,7 +65,7 @@ sequenceDiagram
 4. Tras decidir que el cuerpo no supera 1024 bytes, cualquier falla no controlada antes de enviar una respuesta se traduce en `500 INTERNAL_SERVER_ERROR` y prevalece sobre el resultado pendiente. El handler final construye el Problema sanitizado, conserva el identificador de correlación y elimina encabezados CORS.
 5. Si no ocurre una falla no controlada, un clasificador previo al router comprueba el path exacto. Con cuerpo dentro del límite, un path distinto de `/` o `/api/calculos-iva` devuelve `404 ROUTE_NOT_FOUND`; no hay redirección `307`.
 6. El clasificador comprueba el método. `GET` es el único método para `/`; `POST` es el único método para `/api/calculos-iva`. Cualquier otro método, incluido `OPTIONS`, devuelve `405 METHOD_NOT_ALLOWED`.
-7. Solo el `POST` exacto de la API verifica ausencia de query, un único `Content-Type: application/json`, JSON, claves duplicadas y esquema de Solicitud de cálculo válida. Las fallas de este paso devuelven `422 INVALID_CALCULATION_REQUEST`.
+7. Solo el `POST` exacto de la API verifica ausencia de query, un único `Content-Type: application/json`, JSON, claves duplicadas y esquema de Solicitud de cálculo válida. Los errores de decodificación UTF-8, JSON malformado, anidamiento JSON excesivo y conversión o validación de `Decimal` son condiciones controladas de Solicitud de cálculo inválida y devuelven `422 INVALID_CALCULATION_REQUEST`; toda excepción restante no mapeada a `404`, `405`, `413` o `422` es una falla no controlada.
 8. El servicio calcula y entrega el Resultado de cálculo con `200`; `GET /` entrega la Página de cálculo con `200` y HTML UTF-8. Cada activación del control de consulta emite exactamente un `POST /api/calculos-iva`, sin query y con un único `Content-Type: application/json`; el objeto JSON transmite `input.value` y `select.value` literalmente, incluso si la API los rechazará. Con un `200`, asigna `iva` y `total` a `#iva.textContent` y `#total.textContent` y vacía `#error-calculo.textContent`; con otro estado o una falla de red, vacía ambos y asigna exactamente `No se pudo calcular el IVA.` a `#error-calculo.textContent`.
 
 No hay autenticación, autorización, idempotencia, persistencia, control de concurrencia ni CORS porque las decisiones de demo los excluyen o desactivan expresamente.

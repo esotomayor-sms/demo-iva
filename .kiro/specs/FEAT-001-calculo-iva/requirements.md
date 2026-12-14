@@ -1,7 +1,7 @@
 # Requirements Document
 
 > **Feature**: `FEAT-001` — Cálculo de IVA  
-> **Versión**: `1.4.0`
+> **Versión**: `1.4.1`
 > **Talla**: `XS` (1 SP)  
 > **Estado Gate 1 (Analyze Requirements)**: `PENDIENTE`
 
@@ -31,6 +31,7 @@ El Sistema de cálculo de IVA permite a un Visitante obtener el IVA y el Total d
 - **Problema sanitizado**: objeto JSON con exactamente los miembros `type`, `title`, `status`, `code` y `correlation_id`, entregado con `Content-Type: application/problem+json`. El conjunto de valores constantes es: `413`/`REQUEST_BODY_TOO_LARGE`/`https://demo-iva/errors/request-body-too-large`/`Request body too large`; `422`/`INVALID_CALCULATION_REQUEST`/`https://demo-iva/errors/invalid-calculation-request`/`Invalid calculation request`; `404`/`ROUTE_NOT_FOUND`/`https://demo-iva/errors/route-not-found`/`Route not found`; `405`/`METHOD_NOT_ALLOWED`/`https://demo-iva/errors/method-not-allowed`/`Method not allowed`; y `500`/`INTERNAL_SERVER_ERROR`/`https://demo-iva/errors/internal-server-error`/`Internal server error`. No incluye `detail`, `instance` ni ningún dato de la solicitud, incluidos path, método, query, encabezados, cuerpo, valores, nombres de miembros o detalles internos.
 - **Identificador de correlación**: UUID opaco nuevo generado por el Sistema de cálculo de IVA para cada respuesta. Todas las respuestas incluyen el identificador en `X-Correlation-ID`; los Problemas sanitizados lo incluyen además en `correlation_id`. El Sistema ignora cualquier `X-Correlation-ID` entrante.
 - **Falla de red**: rechazo de la operación de red que la Página de cálculo usa para solicitar la API de cálculo, antes de recibir una respuesta HTTP.
+- **Falla no controlada**: toda excepción restante que el Sistema de cálculo de IVA no mapea a una respuesta `404`, `405`, `413` o `422`. Los errores de decodificación UTF-8, JSON malformado, anidamiento JSON excesivo y conversión o validación de `Decimal` son condiciones controladas de una Solicitud de cálculo inválida y reciben `422` con el Problema sanitizado `INVALID_CALCULATION_REQUEST`.
 - **Precedencia de solicitud**: para toda solicitud, si ocurre una falla no controlada antes de decidir el tamaño del cuerpo y el Sistema puede formar una respuesta, devuelve `500` con un Problema sanitizado. En ausencia de esa falla, el Sistema evalúa primero si el cuerpo supera 1024 bytes y devuelve `413` con un Problema sanitizado. Una vez decidido ese `413`, ninguna falla posterior lo reemplaza. Si el cuerpo no supera el límite, una falla no controlada posterior a esa decisión y anterior al envío de una respuesta devuelve `500` con un Problema sanitizado y prevalece sobre cualquier resultado pendiente. Si no ocurre una falla no controlada, el Sistema evalúa la Ruta exacta y el método antes de evaluar la Solicitud de cálculo válida. Una ruta inexistente devuelve `404`; un método no permitido sobre una Ruta exacta devuelve `405`; solo `POST /api/calculos-iva` llega a la validación de Solicitud de cálculo válida o inválida.
 - **CORS desactivado**: el Sistema de cálculo de IVA no emite encabezados `Access-Control-Allow-Origin`, `Access-Control-Allow-Methods`, `Access-Control-Allow-Headers` ni `Access-Control-Allow-Credentials`; `OPTIONS` se trata como método no permitido en las Rutas exactas.
 
