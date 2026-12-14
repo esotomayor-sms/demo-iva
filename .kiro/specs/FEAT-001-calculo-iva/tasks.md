@@ -2,7 +2,7 @@
 
 ## Overview
 
-Plan TDD para entregar el cálculo público de IVA por API y Página de cálculo, sin persistencia, autenticación ni CORS. Cada paso conserva la precedencia global de cuerpo, falla no controlada, ruta, método y validación definida en requisitos v1.4.1.
+Plan TDD para entregar el cálculo público de IVA por API y Página de cálculo, sin persistencia, autenticación ni CORS. Cada paso conserva la precedencia global de cuerpo, falla no controlada, ruta, método y validación definida en requisitos v1.4.2.
 
 > Las tareas siguen RED → GREEN → REFACTOR. Este documento es un plan y no autoriza su ejecución.
 
@@ -28,9 +28,9 @@ Plan TDD para entregar el cálculo público de IVA por API y Página de cálculo
 
 - [ ]* 2.3 Escribir pruebas de integración RED del contrato de API, precedencia y errores.
   - Cubrir `200`, incluidos `neto` formateado desde la entrada y `tasa` idéntica al string recibido; y categorías de `422`, incluidos decodificación UTF-8 inválida, JSON malformado, anidamiento JSON excesivo y conversión o validación de `Decimal`, que son condiciones controladas. Cubrir cuerpo de 1025 bytes que gana sobre ruta, método y contenido, y que un `413` ya decidido no se reemplaza por una falla posterior.
-  - Cubrir una falla no controlada antes de decidir el tamaño del cuerpo, cuando se puede formar una respuesta, y una falla posterior a la decisión de cuerpo dentro del límite; ambas deben prevalecer con `500` sobre el resultado pendiente.
+  - Cubrir una falla no controlada antes de decidir el tamaño del cuerpo, cuando se puede formar una respuesta, y una falla posterior a la decisión de cuerpo dentro del límite; ambas deben prevalecer con `500` sobre el resultado pendiente. En consecuencia, verificar que los caminos `200`, `404`, `405` y `422` solo aplican cuando no ocurre ninguna de esas dos fallas, según `REQ-01.1` a `REQ-01.5`, `REQ-01.7`, `REQ-01.8`, `REQ-02.1` y `REQ-03.1`.
   - Cubrir rutas no exactas sin redirect, `405` incluido `OPTIONS`, CORS desactivado, Problemas sanitizados, correlación y `500` forzado. Usar marcadores de solicitud para demostrar ausencia de reflexión en cuerpo y encabezados de los errores.
-  - _Requirements: REQ-01.3 a REQ-01.9, REQ-03.1 a REQ-03.5_
+  - _Requirements: REQ-01.3 a REQ-01.9, REQ-02.1, REQ-03.1 a REQ-03.5_
 
 - [ ]* 2.4 Escribir la prueba RED del recurso de página y las inspecciones estáticas trazables de su HTML y JavaScript.
   - Obtener `GET /` para comprobar `200` y `Content-Type: text/html; charset=utf-8`; inspeccionar el HTML y JavaScript entregado para comprobar controles requeridos, tres tasas, ausencia de recursos externos y que cada activación emite exactamente un `POST` a `/api/calculos-iva`, sin query y con exactamente un `Content-Type: application/json`, con un objeto JSON cuyo `neto` es igual a `input.value` y cuya `tasa` es igual a `select.value`, incluso para valores inválidos.
@@ -53,7 +53,8 @@ Plan TDD para entregar el cálculo público de IVA por API y Página de cálculo
 - [ ] 4.3 Implementar límite global, correlación, Problemas sanitizados y clasificación previa de ruta y método.
   - Si una falla no controlada, entendida como una excepción restante no mapeada a `404`, `405`, `413` o `422`, ocurre antes de decidir el tamaño del cuerpo y se puede formar una respuesta, traducirla a `500`; en ausencia de esa falla, aplicar `413` antes de ruta, método y parser en todas las solicitudes y conservar el `413` ya decidido ante una falla no controlada posterior.
   - Tras decidir un cuerpo dentro del límite, traducir una falla no controlada previa al envío a `500`, que prevalece sobre el resultado pendiente; producir `404`, `405` y encabezados de correlación conforme al contrato cerrado; eliminar encabezados CORS y de versión.
-  - _Requirements: REQ-01.6, REQ-01.8, REQ-01.9, REQ-03.1 a REQ-03.5_
+  - Mantener las guardas de las salidas pendientes `200`, `404`, `405` y `422`: solo aplican si no ocurre una falla no controlada antes de decidir el tamaño del cuerpo ni después de decidir un cuerpo dentro del límite y antes de enviar la respuesta; de ese modo se preserva la precedencia de `REQ-03.4` y `REQ-03.2`.
+  - _Requirements: REQ-01.1 a REQ-01.8, REQ-02.1, REQ-03.1 a REQ-03.5_
 
 - [ ] 4.4 Implementar la Página de cálculo autónoma.
   - Servir HTML UTF-8 sin recursos externos. En cada activación del control de consulta, enviar exactamente un `POST` a `/api/calculos-iva`, sin query y con exactamente un `Content-Type: application/json`, con `input.value` y `select.value` literalmente en un objeto JSON, sin recortes ni conversión, incluso cuando sean inválidos; para un `200`, escribir IVA y Total con `textContent` y vaciar `#error-calculo.textContent`; ante otro estado o una Falla de red, vaciar resultados y escribir exactamente `No se pudo calcular el IVA.` mediante `#error-calculo.textContent`.

@@ -1,9 +1,9 @@
 # Análisis de requisitos — FEAT-001
-- **Versión analizada**: `1.4.1`
-- **requirements_sha256**: `9b872640b5db364202da19faa43df975696d66f8b47c676fb4e882eeb9dedaf2`
+- **Versión analizada**: `1.4.2`
+- **requirements_sha256**: `d9f7aa18f3fd0ed380568107c73affe2da79339a3c3d3c7222484b8a3ca14078`
 - **Fuente**: Analyze Requirements
 - **Hallazgos abiertos**: 0
-- **Registrado**: 2026-12-14T09:43:42Z por esotomayor-sms
+- **Registrado**: 2026-12-14T10:00:06Z por esotomayor-sms
 
 ## Resumen
-Sin hallazgos abiertos en la versión 1.4.1; errores de decodificación, parseo y validación son 422 controlados y el resto de excepciones produce 500.
+Sin hallazgos abiertos en la versión 1.4.2; las guardas de falla no controlada separan los resultados 500 de 200, 404, 405 y 422.
